@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using CliWrap.Builders;
 using CliWrap.Exceptions;
 using CliWrap.Utils.Extensions;
 using PowerKit.Extensions;
@@ -100,14 +101,18 @@ public partial class Command
     // The whole command after /c is wrapped in one more pair of quotes, which cmd.exe strips.
     private static string GetCmdArgumentsForScript(string scriptFilePath, string arguments)
     {
-        var escapedArguments = GetEscapedArgumentsForCmd(arguments);
+        var command = new ArgumentsBuilder()
+            .Add($"\"{scriptFilePath}\"", false)
+            .Add(SplitCommandLine(arguments).Select(EscapeArgumentForCmd), false)
+            .Build();
 
-        return escapedArguments.Length > 0
-            ? $"/e:ON /v:OFF /d /c \"\"{scriptFilePath}\" {escapedArguments}\""
-            : $"/e:ON /v:OFF /d /c \"\"{scriptFilePath}\"\"";
+        return new ArgumentsBuilder()
+            .Add("/e:ON /v:OFF /d /c", false)
+            .Add($"\"{command}\"", false)
+            .Build();
     }
 
-    private static string GetEscapedArgumentsForCmd(string arguments)
+    private static string EscapeArgumentForCmd(string argument)
     {
         // Implementation reference (the fix for CVE-2024-24576):
         // https://github.com/rust-lang/rust/blob/1.77.2/library/std/src/sys/pal/windows/args.rs#L280-L345
@@ -136,47 +141,41 @@ public partial class Command
 
         var buffer = new StringBuilder();
 
-        foreach (var argument in SplitCommandLine(arguments))
+        var quote = NeedsQuotes(argument);
+        if (quote)
+            buffer.Append('"');
+
+        var backslashCount = 0;
+        foreach (var c in argument)
         {
-            if (buffer.Length > 0)
-                buffer.Append(' ');
-
-            var quote = NeedsQuotes(argument);
-            if (quote)
-                buffer.Append('"');
-
-            var backslashCount = 0;
-            foreach (var c in argument)
+            if (c == '\\')
             {
-                if (c == '\\')
+                backslashCount++;
+            }
+            else
+            {
+                if (c == '"')
                 {
-                    backslashCount++;
+                    // Double the backslashes before an inner quote, then double the quote:
+                    // the shell has no escape character inside quotes, but a doubled quote
+                    // keeps it inside the quoted section and still reads as one quote in argv.
+                    buffer.Append('\\', backslashCount).Append('"');
                 }
-                else
+                else if (c is '%' or '\r')
                 {
-                    if (c == '"')
-                    {
-                        // Double the backslashes before an inner quote, then double the quote:
-                        // the shell has no escape character inside quotes, but a doubled quote
-                        // keeps it inside the quoted section and still reads as one quote in argv.
-                        buffer.Append('\\', backslashCount).Append('"');
-                    }
-                    else if (c is '%' or '\r')
-                    {
-                        // %cd:~,% expands to an empty substring of the current directory,
-                        // which keeps the shell from expanding a %VAR% that follows.
-                        buffer.Append("%%cd:~,");
-                    }
-
-                    backslashCount = 0;
+                    // %cd:~,% expands to an empty substring of the current directory,
+                    // which keeps the shell from expanding a %VAR% that follows.
+                    buffer.Append("%%cd:~,");
                 }
 
-                buffer.Append(c);
+                backslashCount = 0;
             }
 
-            if (quote)
-                buffer.Append('\\', backslashCount).Append('"');
+            buffer.Append(c);
         }
+
+        if (quote)
+            buffer.Append('\\', backslashCount).Append('"');
 
         return buffer.ToString();
     }
