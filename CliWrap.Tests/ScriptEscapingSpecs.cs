@@ -58,6 +58,8 @@ public class ScriptEscapingSpecs
             @"trailing\",
             @"C:\dir with space\",
             @"back\\slash",
+            "back\\\"slash",
+            "back\\\\\"slash",
         ];
 
         using var dir = TempDirectory.Create();
@@ -70,6 +72,29 @@ public class ScriptEscapingSpecs
 
         // Assert
         result.StandardOutput.Trim().Should().Be(string.Join("###", arguments));
+    }
+
+    [SkippableFact(Timeout = 15000)]
+    public async Task I_can_execute_a_command_on_a_script_located_in_a_directory_with_special_characters_in_its_name()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Script files are only run by cmd.exe on Windows.");
+
+        // Arrange
+        using var dir = TempDirectory.Create();
+
+        // Characters that cmd.exe would otherwise read as operators or variables
+        var subDirPath = Path.Combine(dir.Path, "R&D (x) ^caret %PATH% 100%");
+        Directory.CreateDirectory(subDirPath);
+
+        var filePath = await CreateForwardingScriptAsync(subDirPath, "forward.cmd");
+
+        var cmd = Cli.Wrap(filePath).WithArguments(["a & echo INJECTED", "%PATH%"]);
+
+        // Act
+        var result = await cmd.ExecuteBufferedAsync();
+
+        // Assert
+        result.StandardOutput.Trim().Should().Be("a & echo INJECTED###%PATH%");
     }
 
     [SkippableFact(Timeout = 15000)]

@@ -98,14 +98,29 @@ public partial class Command
     // /e:ON keeps command extensions on, which the %cd:~,% escape relies on;
     // /v:OFF turns delayed expansion off, so !VAR! is not expanded even if the registry enables it;
     // /d skips the AutoRun commands set in the registry.
-    // The whole command after /c is wrapped in one more pair of quotes, which cmd.exe strips.
     private static string GetCmdArgumentsForScript(string scriptFilePath, string arguments)
     {
+        // The script path goes through the same escaping as the arguments, because cmd.exe
+        // expands %VAR% in it too (a directory can be named "100%PATH%"). It's always quoted,
+        // even when it has no special characters, so that cmd.exe reads it as a single file
+        // path and not, for example, as an @-prefixed command. A Windows file name can't
+        // contain a quote, so the quotes can't be broken out of.
         var command = new ArgumentsBuilder()
-            .Add($"\"{scriptFilePath}\"", false)
-            .Add(SplitCommandLine(arguments).Select(EscapeArgumentForCmd), false)
+            .Add(EscapeArgumentForCmd(scriptFilePath, true), false)
+            .Add(SplitCommandLine(arguments).Select(a => EscapeArgumentForCmd(a)), false)
             .Build();
 
+        // The command after /c is wrapped in one more pair of quotes, which may look redundant.
+        // When the text after /c starts with a quote, cmd.exe decides whether to keep the quotes
+        // as they are or to remove the first and the last quote of the whole line. It only keeps
+        // them if there are exactly two quotes, with whitespace and no special characters
+        // (&<>()@^|) between them, and the text between them is the name of an executable file
+        // (see "cmd /?").
+        // Escaped arguments usually break those conditions, and then, without the extra pair,
+        // cmd.exe would remove the opening quote of the script path and the closing quote of
+        // the last argument. The extra pair makes the stripping always land on itself.
+        // This is why ArgumentsBuilder.Escape(...) can't be used here: it would turn these
+        // quotes into \", but cmd.exe doesn't treat backslash as an escape character.
         return new ArgumentsBuilder()
             .Add("/e:ON")
             .Add("/v:OFF")
@@ -115,7 +130,7 @@ public partial class Command
             .Build();
     }
 
-    private static string EscapeArgumentForCmd(string argument)
+    private static string EscapeArgumentForCmd(string argument, bool forceQuotes = false)
     {
         // Implementation reference (the fix for CVE-2024-24576):
         // https://github.com/rust-lang/rust/blob/1.77.2/library/std/src/sys/pal/windows/args.rs#L280-L345
@@ -144,10 +159,13 @@ public partial class Command
 
         var buffer = new StringBuilder();
 
-        var quote = NeedsQuotes(argument);
+        var quote = forceQuotes || NeedsQuotes(argument);
         if (quote)
             buffer.Append('"');
 
+        // Every character, including each backslash, is appended once at the end of the loop.
+        // So to double a run of N backslashes (needed only right before a quote, where the C
+        // runtime reads 2N backslashes as N literal ones), it's enough to add N more.
         var backslashCount = 0;
         foreach (var c in argument)
         {
@@ -159,9 +177,10 @@ public partial class Command
             {
                 if (c == '"')
                 {
-                    // Double the backslashes before an inner quote, then double the quote:
-                    // the shell has no escape character inside quotes, but a doubled quote
-                    // keeps it inside the quoted section and still reads as one quote in argv.
+                    // Double the backslashes before an inner quote (N already appended + N here),
+                    // then double the quote: the shell has no escape character inside quotes,
+                    // but a doubled quote keeps it inside the quoted section and still reads
+                    // as one quote in argv.
                     buffer.Append('\\', backslashCount).Append('"');
                 }
                 else if (c is '%' or '\r')
@@ -177,6 +196,7 @@ public partial class Command
             buffer.Append(c);
         }
 
+        // Same before the closing quote: the trailing backslashes are already appended once
         if (quote)
             buffer.Append('\\', backslashCount).Append('"');
 
