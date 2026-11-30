@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 
 namespace CliWrap.Utils;
 
-// Kept in a separate class so that the handlers are only registered when the token is actually used
+// Kept in a separate class so that the handlers are only registered once the first command is executed
 internal static class ShutdownSignal
 {
     private static readonly CancellationTokenSource Cts = new();
