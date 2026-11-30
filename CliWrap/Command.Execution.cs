@@ -107,7 +107,10 @@ public partial class Command
             .Build();
 
         return new ArgumentsBuilder()
-            .Add("/e:ON /v:OFF /d /c", false)
+            .Add("/e:ON")
+            .Add("/v:OFF")
+            .Add("/d")
+            .Add("/c")
             .Add($"\"{command}\"", false)
             .Build();
     }
