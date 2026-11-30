@@ -154,7 +154,7 @@ Sets the command-line arguments passed to the child process.
 
 **Examples**:
 
-- Set arguments using an array:
+- Set arguments from a sequence:
 
 ```csharp
 var cmd = Cli.Wrap("git")
@@ -178,7 +178,7 @@ var cmd = Cli.Wrap("git")
 ```
 
 ```csharp
-var forcePush = true;
+var forcePush = /* user input */;
 
 var cmd = Cli.Wrap("git")
     // Arguments can also be constructed in an imperative fashion.
@@ -196,7 +196,7 @@ var cmd = Cli.Wrap("git")
 > The builder overload allows you to define custom extension methods for reusable argument patterns.
 > [Learn more](https://twitter.com/Tyrrrz/status/1409104223753605121).
 
-- Set arguments directly:
+- Set arguments from a string (not recommended):
 
 ```csharp
 var cmd = Cli.Wrap("git")
@@ -245,7 +245,7 @@ var cmd = Cli.Wrap("git")
     );
 ```
 
-- Set environment variables directly:
+- Set environment variables from a dictionary:
 
 ```csharp
 var cmd = Cli.Wrap("git")
@@ -266,9 +266,7 @@ Sets the system resource management policy for the child process.
 
 **Default**: default policy.
 
-**Examples**:
-
-- Set resource policy using a builder:
+**Example**:
 
 ```csharp
 var cmd = Cli.Wrap("git")
@@ -280,18 +278,6 @@ var cmd = Cli.Wrap("git")
     );
 ```
 
-- Set resource policy directly:
-
-```csharp
-var cmd = Cli.Wrap("git")
-    .WithResourcePolicy(new ResourcePolicy(
-        priority: ProcessPriorityClass.High,
-        affinity: 0b1010,
-        minWorkingSet: 1024,
-        maxWorkingSet: 4096
-    ));
-```
-
 > [!WARNING]
 > Resource policy options have varying support across different platforms.
 
@@ -301,9 +287,7 @@ Sets domain, name and password of the user, under whom the child process should 
 
 **Default**: no credentials.
 
-**Examples**:
-
-- Set credentials using a builder:
+**Example**:
 
 ```csharp
 var cmd = Cli.Wrap("git")
@@ -313,18 +297,6 @@ var cmd = Cli.Wrap("git")
        .SetPassword("securepassword123")
        .LoadUserProfile()
     );
-```
-
-- Set credentials directly:
-
-```csharp
-var cmd = Cli.Wrap("git")
-    .WithCredentials(new Credentials(
-        domain: "some_workspace",
-        userName: "johndoe",
-        password: "securepassword123",
-        loadUserProfile: true
-    ));
 ```
 
 > [!WARNING]
