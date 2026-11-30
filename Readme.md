@@ -560,7 +560,7 @@ var cmd =
     }
     """
     | Cli.Wrap("jq").WithArguments([".name"])
-    | Cli.Wrap("tee").WithArguments(["formatted.json"])
+    | Cli.Wrap("tee").WithArguments(["output.txt"])
     | (Console.WriteLine, Console.Error.WriteLine);
 
 await cmd.ExecuteAsync();
@@ -720,7 +720,7 @@ Unlike the pull-based event stream, this execution model does not involve any ba
 > Similarly to `ExecuteBufferedAsync()`, you can specify custom encoding for `Observe()` using one of its overloads.
 
 > [!NOTE]
-> Disposing the subscription will terminate the underlying process as if [forceful cancellation](#timeout-and-cancellation) were requested.
+> Disposing the subscription early will terminate the underlying process as if [forceful cancellation](#timeout-and-cancellation) were requested.
 
 #### Combining execution models with custom pipes
 
