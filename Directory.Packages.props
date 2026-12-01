@@ -5,19 +5,15 @@
 
   <ItemGroup>
     <PackageVersion Include="AwesomeAssertions" Version="9.6.0" />
-    <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
     <PackageVersion Include="Binternal" Version="1.0.3" />
     <PackageVersion Include="CliFx" Version="3.0.1" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <PackageVersion Include="CSharpier.MsBuild" Version="1.2.6" />
     <PackageVersion Include="GitHubActionsTestLogger" Version="3.0.5" />
-    <PackageVersion Include="MedallionShell" Version="1.6.2" />
     <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.8" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageVersion Include="PolyShim" Version="2.17.0" />
     <PackageVersion Include="PowerKit" Version="2.5.0" />
-    <PackageVersion Include="ProcessX" Version="2.0.0" />
-    <PackageVersion Include="RunProcessAsTask" Version="1.2.4" />
     <PackageVersion Include="Snek" Version="2.0.1" />
     <PackageVersion Include="System.Management" Version="11.0.0" />
     <PackageVersion Include="System.Memory" Version="4.6.3" />

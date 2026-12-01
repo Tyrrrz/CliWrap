@@ -9,7 +9,6 @@
   </Folder>
 
   <Project Path="CliWrap/CliWrap.csproj" />
-  <Project Path="CliWrap.Benchmarks/CliWrap.Benchmarks.csproj" />
   <Project Path="CliWrap.Signaler/CliWrap.Signaler.csproj" />
   <Project Path="CliWrap.Tests.Dummy/CliWrap.Tests.Dummy.csproj" />
   <Project Path="CliWrap.Tests/CliWrap.Tests.csproj" />
