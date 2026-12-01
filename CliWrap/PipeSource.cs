@@ -191,9 +191,7 @@ public partial class PipeSource
 
     /// <inheritdoc cref="FromCommand(Command, Func{Stream, Stream, CancellationToken, Task})" />
     public static PipeSource FromCommand(Command command) =>
-        FromCommand(
-            command,
-            async (source, destination, cancellationToken) =>
-                await source.CopyToAsync(destination, cancellationToken).ConfigureAwait(false)
+        FromCommand(command, async (source, destination, cancellationToken) =>
+            await source.CopyToAsync(destination, cancellationToken).ConfigureAwait(false)
         );
 }

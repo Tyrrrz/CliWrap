@@ -64,12 +64,12 @@ public partial class Command
         }
 
         return (
-                from probeDirPath in GetProbeDirectoryPaths()
-                where Directory.Exists(probeDirPath)
-                select Path.Combine(probeDirPath, TargetFilePath) into baseFilePath
-                from extension in new[] { "exe", "cmd", "bat" }
-                select Path.ChangeExtension(baseFilePath, extension)
-            ).FirstOrDefault(File.Exists) ?? TargetFilePath;
+            from probeDirPath in GetProbeDirectoryPaths()
+            where Directory.Exists(probeDirPath)
+            select Path.Combine(probeDirPath, TargetFilePath) into baseFilePath
+            from extension in new[] { "exe", "cmd", "bat" }
+            select Path.ChangeExtension(baseFilePath, extension)
+        ).FirstOrDefault(File.Exists) ?? TargetFilePath;
     }
 
     private async Task PipeStandardInputAsync(

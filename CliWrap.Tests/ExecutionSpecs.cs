@@ -38,9 +38,7 @@ public class ExecutionSpecs
         var result = await cmd.ExecuteAsync();
 
         // Assert
-        ((int)result)
-            .Should()
-            .Be(0);
+        ((int)result).Should().Be(0);
         ((bool)result).Should().BeTrue();
     }
 

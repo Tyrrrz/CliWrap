@@ -43,10 +43,8 @@ public partial class GenerateTextCommand : ICommand
                     // is always equal to Length.
                     : Length - lineLength * lineNumber;
 
-            var line = string.Create(
-                currentLineLength,
-                _random,
-                (buffer, random) => random.GetItems(AllowedChars, buffer)
+            var line = string.Create(currentLineLength, _random, (buffer, random) =>
+                random.GetItems(AllowedChars, buffer)
             );
 
             foreach (var writer in console.GetWriters(Target))
