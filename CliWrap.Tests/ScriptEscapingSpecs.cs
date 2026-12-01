@@ -200,8 +200,13 @@ public class ScriptEscapingSpecs
         }
     }
 
-    [SkippableFact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_on_a_script_whose_path_is_quoted_and_have_its_arguments_passed_verbatim()
+    [SkippableTheory(Timeout = 15000)]
+    [InlineData("\"{0}\"")]
+    [InlineData(" \"{0}\" ")]
+    [InlineData(" {0} ")]
+    public async Task I_can_execute_a_command_on_a_script_whose_path_is_quoted_or_padded_and_have_its_arguments_passed_verbatim(
+        string format
+    )
     {
         Skip.IfNot(OperatingSystem.IsWindows(), "Script files are only run by cmd.exe on Windows.");
 
@@ -209,8 +214,9 @@ public class ScriptEscapingSpecs
         using var dir = TempDirectory.Create();
         var filePath = await CreateForwardingScriptAsync(dir.Path, "forward.cmd");
 
-        // System.Diagnostics.Process starts the file inside the quotes
-        var cmd = Cli.Wrap($"\"{filePath}\"").WithArguments(["a & echo INJECTED", "%PATH%"]);
+        // System.Diagnostics.Process trims the path and starts the file inside the quotes
+        var cmd = Cli.Wrap(string.Format(format, filePath))
+            .WithArguments(["a & echo INJECTED", "%PATH%"]);
 
         // Act
         var result = await cmd.ExecuteBufferedAsync();

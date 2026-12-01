@@ -31,14 +31,15 @@ public partial class Command
             return TargetFilePath;
         }
 
-        // System.Diagnostics.Process accepts a file name in quotes and starts the file inside them,
-        // so the quotes are removed here too, or they would hide the extension of a script.
+        // System.Diagnostics.Process trims the file name and, if it's in quotes, starts the file inside
+        // them, so the same is done here, or the whitespace and quotes would hide the extension of a script.
+        var trimmedFilePath = TargetFilePath.Trim();
         var targetFilePath =
-            TargetFilePath.Length >= 2
-            && TargetFilePath[0] == '"'
-            && TargetFilePath[TargetFilePath.Length - 1] == '"'
-                ? TargetFilePath.Substring(1, TargetFilePath.Length - 2)
-                : TargetFilePath;
+            trimmedFilePath.Length >= 2
+            && trimmedFilePath[0] == '"'
+            && trimmedFilePath[trimmedFilePath.Length - 1] == '"'
+                ? trimmedFilePath.Substring(1, trimmedFilePath.Length - 2)
+                : trimmedFilePath;
 
         // Path.GetFullPath(...) also drops the trailing dots and spaces that Windows ignores in file names,
         // so "forward.cmd. " comes back as "forward.cmd" and is recognized as a script.
