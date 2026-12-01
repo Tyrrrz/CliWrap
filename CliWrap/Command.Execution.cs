@@ -20,8 +20,8 @@ public partial class Command
     // is an executable if the extension is omitted. On Windows, BAT and CMD files may also be valid targets.
     // In practice, it means that Process.Start("foo") will work if it's an EXE file, but will fail if it's a
     // BAT or CMD file, even if it's on the PATH. If the extension is specified, it will work in both cases.
-    // The path is also fully qualified because a script is started by cmd.exe, which looks for a relative
-    // path in the working directory of the command and not in the current directory of this process.
+    // A script path is also fully qualified because a script is started by cmd.exe, which looks for a
+    // relative path in the working directory of the command and not in the current directory of this process.
     internal string GetFullyQualifiedTargetFilePath()
     {
         // Currently, we only need this workaround for script files on Windows, so short-circuit
@@ -31,14 +31,45 @@ public partial class Command
             return TargetFilePath;
         }
 
+        // System.Diagnostics.Process accepts a file name in quotes and starts the file inside them,
+        // so the quotes are removed here too, or they would hide the extension of a script.
+        var targetFilePath =
+            TargetFilePath.Length >= 2
+            && TargetFilePath[0] == '"'
+            && TargetFilePath[TargetFilePath.Length - 1] == '"'
+                ? TargetFilePath.Substring(1, TargetFilePath.Length - 2)
+                : TargetFilePath;
+
         // Path.GetFullPath(...) also drops the trailing dots and spaces that Windows ignores in file names,
         // so "forward.cmd. " comes back as "forward.cmd" and is recognized as a script.
-        if (Path.IsPathFullyQualified(TargetFilePath))
+        if (Path.IsPathFullyQualified(targetFilePath))
         {
-            return Path.GetFullPath(TargetFilePath);
+            return Path.GetFullPath(targetFilePath);
         }
 
-        var hasExtension = !string.IsNullOrWhiteSpace(Path.GetExtension(TargetFilePath));
+        var hasExtension = !string.IsNullOrWhiteSpace(Path.GetExtension(targetFilePath));
+
+        if (hasExtension)
+        {
+            // Leave any other file with an extension to the native search, which also covers
+            // the system directories before PATH, so "whoami.exe" still runs the system one.
+            if (!IsCmdScript(targetFilePath))
+            {
+                return TargetFilePath;
+            }
+
+            // A path with a directory in it is relative to the current directory, and to nothing else
+            if (
+                !string.Equals(
+                    Path.GetFileName(targetFilePath),
+                    targetFilePath,
+                    StringComparison.Ordinal
+                )
+            )
+            {
+                return Path.GetFullPath(targetFilePath);
+            }
+        }
 
         static IEnumerable<string> GetProbeDirectoryPaths()
         {
@@ -69,7 +100,7 @@ public partial class Command
         var resolvedFilePath = (
             from probeDirPath in GetProbeDirectoryPaths()
             where Directory.Exists(probeDirPath)
-            select Path.Combine(probeDirPath, TargetFilePath) into baseFilePath
+            select Path.Combine(probeDirPath, targetFilePath) into baseFilePath
             from filePath in hasExtension
                 ? new[] { baseFilePath }
                 : new[] { "exe", "cmd", "bat" }.Select(e => Path.ChangeExtension(baseFilePath, e))

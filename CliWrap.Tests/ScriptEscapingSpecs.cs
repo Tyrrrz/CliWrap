@@ -199,4 +199,23 @@ public class ScriptEscapingSpecs
             Directory.Delete(dirPath, true);
         }
     }
+
+    [SkippableFact(Timeout = 15000)]
+    public async Task I_can_execute_a_command_on_a_script_whose_path_is_quoted_and_have_its_arguments_passed_verbatim()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Script files are only run by cmd.exe on Windows.");
+
+        // Arrange
+        using var dir = TempDirectory.Create();
+        var filePath = await CreateForwardingScriptAsync(dir.Path, "forward.cmd");
+
+        // System.Diagnostics.Process starts the file inside the quotes
+        var cmd = Cli.Wrap($"\"{filePath}\"").WithArguments(["a & echo INJECTED", "%PATH%"]);
+
+        // Act
+        var result = await cmd.ExecuteBufferedAsync();
+
+        // Assert
+        result.StandardOutput.Trim().Should().Be("a & echo INJECTED###%PATH%");
+    }
 }
