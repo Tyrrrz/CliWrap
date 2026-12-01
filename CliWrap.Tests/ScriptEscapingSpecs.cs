@@ -9,6 +9,7 @@ using Xunit;
 
 namespace CliWrap.Tests;
 
+[Collection(PathMutatingCollection.Name)]
 public class ScriptEscapingSpecs
 {
     // A script that forwards its arguments to another program, like npm.cmd or gradlew.bat do
@@ -115,6 +116,87 @@ public class ScriptEscapingSpecs
 
             // Assert
             result.StandardOutput.Trim().Should().Be("a & echo INJECTED###%PATH%");
+        }
+    }
+
+    [SkippableFact(Timeout = 15000)]
+    public async Task I_can_execute_a_command_on_a_script_and_have_an_argument_with_non_breaking_spaces_passed_as_a_single_argument()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Script files are only run by cmd.exe on Windows.");
+
+        // Arrange
+        using var dir = TempDirectory.Create();
+        var filePath = await CreateForwardingScriptAsync(dir.Path, "forward.cmd");
+
+        // A raw argument string, so it is split again before being escaped for cmd.exe.
+        // Only space and tab separate arguments, so this is one argument. The script's output
+        // is decoded with the console code page, so only the separators are checked here.
+        var cmd = Cli.Wrap(filePath).WithArguments("alpha\u00A0beta\u2003gamma");
+
+        // Act
+        var result = await cmd.ExecuteBufferedAsync();
+
+        // Assert
+        var output = result.StandardOutput.Trim();
+        output.Should().StartWith("alpha").And.EndWith("gamma").And.NotContain("###");
+    }
+
+    [SkippableTheory(Timeout = 15000)]
+    [InlineData(".")]
+    [InlineData(" ")]
+    [InlineData(". .")]
+    public async Task I_can_execute_a_command_on_a_script_whose_path_has_trailing_dots_or_spaces_and_have_its_arguments_passed_verbatim(
+        string suffix
+    )
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Script files are only run by cmd.exe on Windows.");
+
+        // Arrange
+        using var dir = TempDirectory.Create();
+        var filePath = await CreateForwardingScriptAsync(dir.Path, "forward.cmd");
+
+        // Windows ignores the trailing dots and spaces, so this still runs forward.cmd
+        var cmd = Cli.Wrap(filePath + suffix).WithArguments(["a & echo INJECTED", "%PATH%"]);
+
+        // Act
+        var result = await cmd.ExecuteBufferedAsync();
+
+        // Assert
+        result.StandardOutput.Trim().Should().Be("a & echo INJECTED###%PATH%");
+    }
+
+    [SkippableFact(Timeout = 15000)]
+    public async Task I_can_execute_a_command_on_a_script_using_a_relative_path_and_a_different_working_directory()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Script files are only run by cmd.exe on Windows.");
+
+        // Arrange
+        // The script has to be under the current directory to have a relative path to it
+        var dirName = $"Scripts-{Guid.NewGuid():N}";
+        var dirPath = Path.Combine(Directory.GetCurrentDirectory(), dirName);
+        Directory.CreateDirectory(dirPath);
+
+        try
+        {
+            await CreateForwardingScriptAsync(dirPath, "forward-relative.cmd");
+
+            using var workingDir = TempDirectory.Create();
+
+            // The relative path is resolved against the current directory of this process,
+            // not against the working directory of the command
+            var cmd = Cli.Wrap(Path.Combine(dirName, "forward-relative.cmd"))
+                .WithWorkingDirectory(workingDir.Path)
+                .WithArguments(["a & echo INJECTED"]);
+
+            // Act
+            var result = await cmd.ExecuteBufferedAsync();
+
+            // Assert
+            result.StandardOutput.Trim().Should().Be("a & echo INJECTED");
+        }
+        finally
+        {
+            Directory.Delete(dirPath, true);
         }
     }
 }

@@ -20,7 +20,9 @@ public partial class Command
     // is an executable if the extension is omitted. On Windows, BAT and CMD files may also be valid targets.
     // In practice, it means that Process.Start("foo") will work if it's an EXE file, but will fail if it's a
     // BAT or CMD file, even if it's on the PATH. If the extension is specified, it will work in both cases.
-    internal string GetOptimallyQualifiedTargetFilePath()
+    // The path is also fully qualified because a script is started by cmd.exe, which looks for a relative
+    // path in the working directory of the command and not in the current directory of this process.
+    internal string GetFullyQualifiedTargetFilePath()
     {
         // Currently, we only need this workaround for script files on Windows, so short-circuit
         // if we are on a different platform.
@@ -29,15 +31,14 @@ public partial class Command
             return TargetFilePath;
         }
 
-        // Don't do anything for fully qualified paths or paths that already have an extension specified.
-        // System.Diagnostics.Process knows how to handle those without our help.
-        if (
-            Path.IsPathFullyQualified(TargetFilePath)
-            || !string.IsNullOrWhiteSpace(Path.GetExtension(TargetFilePath))
-        )
+        // Path.GetFullPath(...) also drops the trailing dots and spaces that Windows ignores in file names,
+        // so "forward.cmd. " comes back as "forward.cmd" and is recognized as a script.
+        if (Path.IsPathFullyQualified(TargetFilePath))
         {
-            return TargetFilePath;
+            return Path.GetFullPath(TargetFilePath);
         }
+
+        var hasExtension = !string.IsNullOrWhiteSpace(Path.GetExtension(TargetFilePath));
 
         static IEnumerable<string> GetProbeDirectoryPaths()
         {
@@ -65,13 +66,18 @@ public partial class Command
             }
         }
 
-        return (
+        var resolvedFilePath = (
             from probeDirPath in GetProbeDirectoryPaths()
             where Directory.Exists(probeDirPath)
             select Path.Combine(probeDirPath, TargetFilePath) into baseFilePath
-            from extension in new[] { "exe", "cmd", "bat" }
-            select Path.ChangeExtension(baseFilePath, extension)
-        ).FirstOrDefault(File.Exists) ?? TargetFilePath;
+            from filePath in hasExtension
+                ? new[] { baseFilePath }
+                : new[] { "exe", "cmd", "bat" }.Select(e => Path.ChangeExtension(baseFilePath, e))
+            select filePath
+        ).FirstOrDefault(File.Exists);
+
+        // If the file can't be found, leave the path as is and let the process fail to start
+        return resolvedFilePath is not null ? Path.GetFullPath(resolvedFilePath) : TargetFilePath;
     }
 
     // On Windows, BAT and CMD files are run by the command shell (cmd.exe), which reads the
@@ -79,16 +85,19 @@ public partial class Command
     // and %VAR% is expanded even inside quotes. Escaping for argv alone lets an argument
     // inject commands, so the arguments are re-escaped for the shell instead.
     // https://github.com/Tyrrrz/CliWrap/issues/359
-    private static bool IsCmdScript(string filePath) =>
-        OperatingSystem.IsWindows()
-        && (
-            string.Equals(Path.GetExtension(filePath), ".bat", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(
-                Path.GetExtension(filePath),
-                ".cmd",
-                StringComparison.OrdinalIgnoreCase
-            )
-        );
+    private static bool IsCmdScript(string filePath)
+    {
+        if (!OperatingSystem.IsWindows())
+            return false;
+
+        // Windows ignores trailing dots and spaces in a file name, so "forward.cmd. " still runs
+        // forward.cmd. The path is normally fully qualified (and so normalized) by now, but the
+        // check doesn't rely on it.
+        var extension = Path.GetExtension(filePath.TrimEnd('.', ' '));
+
+        return string.Equals(extension, ".bat", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(extension, ".cmd", StringComparison.OrdinalIgnoreCase);
+    }
 
     private static string GetCmdFilePath() =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe");
@@ -258,7 +267,9 @@ public partial class Command
                     inQuotes = !inQuotes;
                 }
             }
-            else if (char.IsWhiteSpace(c) && !inQuotes)
+            // Only space and tab separate arguments for the C runtime: other whitespace,
+            // like a non-breaking space, stays part of the argument.
+            else if (c is ' ' or '\t' && !inQuotes)
             {
                 if (inArgument)
                 {
@@ -609,7 +620,7 @@ public partial class Command
         CancellationToken gracefulCancellationToken = default
     )
     {
-        var targetFilePath = GetOptimallyQualifiedTargetFilePath();
+        var targetFilePath = GetFullyQualifiedTargetFilePath();
         var isCmdScript = IsCmdScript(targetFilePath);
 
         var processStartInfo = new ProcessStartInfo

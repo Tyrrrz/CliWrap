@@ -9,6 +9,7 @@ using Xunit;
 
 namespace CliWrap.Tests;
 
+[Collection(PathMutatingCollection.Name)]
 public class PathResolutionSpecs
 {
     [Fact(Timeout = 15000)]
