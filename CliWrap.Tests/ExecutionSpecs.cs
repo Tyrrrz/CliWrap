@@ -7,14 +7,15 @@ using System.Threading.Tasks;
 using AwesomeAssertions;
 using CliWrap.Tests.Utils;
 using PowerKit.Extensions;
-using Xunit;
 
 namespace CliWrap.Tests;
 
 public class ExecutionSpecs
 {
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_get_its_exit_code_and_execution_time()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_get_its_exit_code_and_execution_time(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath);
@@ -28,8 +29,10 @@ public class ExecutionSpecs
         result.RunTime.Should().BeGreaterThan(TimeSpan.Zero);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_use_an_implicit_conversion_to_get_its_exit_code()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_use_an_implicit_conversion_to_get_its_exit_code(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath);
@@ -42,8 +45,10 @@ public class ExecutionSpecs
         ((bool)result).Should().BeTrue();
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_get_its_associated_process_ID()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_get_its_associated_process_ID(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath);
@@ -57,8 +62,10 @@ public class ExecutionSpecs
         await task;
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_with_a_configured_awaiter()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_with_a_configured_awaiter(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath);
@@ -67,8 +74,10 @@ public class ExecutionSpecs
         await cmd.ExecuteAsync().ConfigureAwait(false);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_with_manually_configured_process_settings()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_with_manually_configured_process_settings(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath).WithValidation(CommandResultValidation.None);
@@ -83,8 +92,10 @@ public class ExecutionSpecs
         result.ExitCode.Should().Be(13);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_not_hang_on_large_stdout_and_stderr()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_not_hang_on_large_stdout_and_stderr(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath)
@@ -94,8 +105,10 @@ public class ExecutionSpecs
         await cmd.ExecuteAsync();
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_not_hang_when_waiting_on_it_synchronously()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_not_hang_when_waiting_on_it_synchronously(
+        CancellationToken cancellationToken
+    )
     {
         // https://github.com/Tyrrrz/CliWrap/issues/352
 
@@ -143,8 +156,10 @@ public class ExecutionSpecs
         isCompleted.Should().BeTrue();
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_cancel_it_immediately()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_cancel_it_immediately(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         using var cts = new CancellationTokenSource();
@@ -168,8 +183,10 @@ public class ExecutionSpecs
         stdOutBuffer.ToString().Should().NotContain("Done.");
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_cancel_it_after_a_delay()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_cancel_it_after_a_delay(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         using var cts = new CancellationTokenSource();
@@ -193,8 +210,10 @@ public class ExecutionSpecs
         stdOutBuffer.ToString().Should().NotContain("Done.");
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_cancel_it_gracefully_after_a_delay()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_cancel_it_gracefully_after_a_delay(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         using var cts = new CancellationTokenSource();
@@ -224,7 +243,7 @@ public class ExecutionSpecs
         stdOutBuffer.ToString().Should().Contain("Canceled.").And.NotContain("Done.");
     }
 
-    [Fact]
+    [Test]
     public void I_can_try_to_execute_a_command_and_get_an_error_if_the_target_file_does_not_exist()
     {
         // Arrange

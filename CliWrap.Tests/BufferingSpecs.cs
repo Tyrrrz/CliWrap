@@ -4,14 +4,15 @@ using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using CliWrap.Buffered;
-using Xunit;
 
 namespace CliWrap.Tests;
 
 public class BufferingSpecs
 {
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_get_its_stdout()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_get_its_stdout(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath)
@@ -25,8 +26,10 @@ public class BufferingSpecs
         result.StandardError.Should().BeEmpty();
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_get_its_stderr()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_get_its_stderr(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath)
@@ -40,8 +43,10 @@ public class BufferingSpecs
         result.StandardError.Trim().Should().Be("Hello stderr");
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_get_its_stdout_and_stderr()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_get_its_stdout_and_stderr(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath)
@@ -55,8 +60,10 @@ public class BufferingSpecs
         result.StandardError.Trim().Should().Be("Hello stdout and stderr");
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_use_an_implicit_conversion_to_get_its_stdout()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_use_an_implicit_conversion_to_get_its_stdout(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath)
@@ -69,8 +76,10 @@ public class BufferingSpecs
         result.Trim().Should().Be("Hello stdout");
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_use_deconstruction_to_get_its_stdout_and_stderr()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_use_deconstruction_to_get_its_stdout_and_stderr(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath)
@@ -85,8 +94,10 @@ public class BufferingSpecs
         stdErr.Trim().Should().Be("Hello stdout and stderr");
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_not_hang_on_large_stdout_and_stderr()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_not_hang_on_large_stdout_and_stderr(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath)
@@ -100,8 +111,10 @@ public class BufferingSpecs
         result.StandardError.Should().NotBeNullOrWhiteSpace();
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_cancel_it_immediately()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_cancel_it_immediately(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         using var cts = new CancellationTokenSource();
@@ -118,8 +131,10 @@ public class BufferingSpecs
             .Be(cts.Token);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_cancel_it_after_a_delay()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_cancel_it_after_a_delay(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         using var cts = new CancellationTokenSource();
@@ -136,8 +151,10 @@ public class BufferingSpecs
             .Be(cts.Token);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_cancel_it_gracefully_after_a_delay()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_cancel_it_gracefully_after_a_delay(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         using var cts = new CancellationTokenSource();

@@ -1,18 +1,20 @@
 using System;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using CliWrap.Buffered;
 using CliWrap.Tests.Utils.Extensions;
 using PowerKit;
-using Xunit;
 
 namespace CliWrap.Tests;
 
 public class PathResolutionSpecs
 {
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_on_an_executable_using_its_short_name()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_on_an_executable_using_its_short_name(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap("dotnet").WithArguments("--version");
@@ -25,10 +27,12 @@ public class PathResolutionSpecs
         result.StandardOutput.Trim().Should().MatchRegex(@"^\d+\.\d+\.\d+$");
     }
 
-    [SkippableFact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_on_a_script_using_its_short_name()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_on_a_script_using_its_short_name(
+        CancellationToken cancellationToken
+    )
     {
-        Skip.IfNot(
+        Skip.Unless(
             OperatingSystem.IsWindows(),
             "Path resolution for scripts is only required on Windows."
         );

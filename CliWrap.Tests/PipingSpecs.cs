@@ -13,14 +13,15 @@ using CliWrap.Buffered;
 using Microsoft.Win32.SafeHandles;
 using PowerKit;
 using PowerKit.Extensions;
-using Xunit;
 
 namespace CliWrap.Tests;
 
 public class PipingSpecs
 {
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdin_from_an_async_anonymous_source()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdin_from_an_async_anonymous_source(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd =
@@ -36,8 +37,10 @@ public class PipingSpecs
         result.StandardOutput.Trim().Should().Be("Hello world!");
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdin_from_a_sync_anonymous_source()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdin_from_a_sync_anonymous_source(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd =
@@ -51,8 +54,10 @@ public class PipingSpecs
         result.StandardOutput.Trim().Should().Be("Hello world!");
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdin_from_a_stream()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdin_from_a_stream(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         using var stream = new MemoryStream("Hello world!"u8.ToArray());
@@ -66,8 +71,10 @@ public class PipingSpecs
         result.StandardOutput.Trim().Should().Be("Hello world!");
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdin_from_a_file()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdin_from_a_file(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         using var file = TempFile.Create();
@@ -84,8 +91,10 @@ public class PipingSpecs
         result.StandardOutput.Trim().Should().Be("Hello world!");
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdin_from_a_file_handle()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdin_from_a_file_handle(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         using var file = TempFile.Create();
@@ -104,8 +113,10 @@ public class PipingSpecs
         fileHandle.IsClosed.Should().BeFalse();
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdin_from_memory()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdin_from_memory(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var data = new ReadOnlyMemory<byte>("Hello world!"u8.ToArray());
@@ -119,8 +130,10 @@ public class PipingSpecs
         result.StandardOutput.Trim().Should().Be("Hello world!");
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdin_from_a_byte_array()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdin_from_a_byte_array(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var data = "Hello world!"u8.ToArray();
@@ -134,8 +147,10 @@ public class PipingSpecs
         result.StandardOutput.Trim().Should().Be("Hello world!");
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdin_from_a_string()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdin_from_a_string(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = "Hello world!" | Cli.Wrap(Dummy.Program.FilePath).WithArguments("echo stdin");
@@ -147,8 +162,10 @@ public class PipingSpecs
         result.StandardOutput.Trim().Should().Be("Hello world!");
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdin_from_another_command()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdin_from_another_command(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd =
@@ -163,8 +180,10 @@ public class PipingSpecs
         result.StandardOutput.Trim().Should().Be("100000");
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdin_from_another_command_with_a_transform()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdin_from_another_command_with_a_transform(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd =
@@ -187,8 +206,10 @@ public class PipingSpecs
         result.StandardOutput.Trim().Should().Be("5000");
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdin_from_a_chain_of_commands()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdin_from_a_chain_of_commands(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd =
@@ -204,8 +225,10 @@ public class PipingSpecs
         result.StandardOutput.Trim().Should().Be("5");
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_an_async_anonymous_target()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_an_async_anonymous_target(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         using var stream = new MemoryStream();
@@ -225,8 +248,10 @@ public class PipingSpecs
         stream.Length.Should().Be(100_000);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_a_sync_anonymous_target()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_a_sync_anonymous_target(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         using var stream = new MemoryStream();
@@ -243,8 +268,10 @@ public class PipingSpecs
         stream.Length.Should().Be(100_000);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_a_stream()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_a_stream(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         using var stream = new MemoryStream();
@@ -260,8 +287,10 @@ public class PipingSpecs
         stream.Length.Should().Be(100_000);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_a_file()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_a_file(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         using var file = TempFile.Create();
@@ -279,8 +308,10 @@ public class PipingSpecs
         new FileInfo(file.Path).Length.Should().Be(100_000);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_a_file_handle()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_a_file_handle(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         using var file = TempFile.Create();
@@ -305,8 +336,10 @@ public class PipingSpecs
         fileHandle.IsClosed.Should().BeFalse();
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_a_string_builder()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_a_string_builder(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var buffer = new StringBuilder();
@@ -320,8 +353,10 @@ public class PipingSpecs
         buffer.ToString().Trim().Should().Be("Hello world!");
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_an_async_delegate()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_an_async_delegate(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var stdOutLinesCount = 0;
@@ -343,8 +378,10 @@ public class PipingSpecs
         stdOutLinesCount.Should().Be(1000);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_an_async_delegate_with_cancellation()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_an_async_delegate_with_cancellation(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var stdOutLinesCount = 0;
@@ -366,8 +403,10 @@ public class PipingSpecs
         stdOutLinesCount.Should().Be(1000);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_a_sync_delegate()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_a_sync_delegate(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var stdOutLinesCount = 0;
@@ -383,8 +422,10 @@ public class PipingSpecs
         stdOutLinesCount.Should().Be(1000);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdout_and_stderr_into_separate_streams()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_and_stderr_into_separate_streams(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         using var stdOut = new MemoryStream();
@@ -403,8 +444,10 @@ public class PipingSpecs
         stdErr.Length.Should().Be(100_000);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdout_and_stderr_into_string_builders()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_and_stderr_into_string_builders(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var stdOutBuffer = new StringBuilder();
@@ -423,8 +466,10 @@ public class PipingSpecs
         stdErrBuffer.ToString().Trim().Should().Be("Hello world!");
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdout_and_stderr_into_separate_async_delegates()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_and_stderr_into_separate_async_delegates(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var stdOutLinesCount = 0;
@@ -455,8 +500,10 @@ public class PipingSpecs
         stdErrLinesCount.Should().Be(1000);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdout_and_stderr_into_separate_async_delegates_with_cancellation()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_and_stderr_into_separate_async_delegates_with_cancellation(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var stdOutLinesCount = 0;
@@ -487,8 +534,10 @@ public class PipingSpecs
         stdErrLinesCount.Should().Be(1000);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdout_and_stderr_into_separate_sync_delegates()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_and_stderr_into_separate_sync_delegates(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var stdOutLinesCount = 0;
@@ -507,8 +556,10 @@ public class PipingSpecs
         stdErrLinesCount.Should().Be(1000);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_multiple_targets()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_multiple_targets(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         using var stream1 = new MemoryStream();
@@ -535,8 +586,10 @@ public class PipingSpecs
         stream2.ToArray().Should().Equal(stream3.ToArray());
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_multiple_streams_with_a_large_buffer()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_multiple_streams_with_a_large_buffer(
+        CancellationToken cancellationToken
+    )
     {
         // https://github.com/Tyrrrz/CliWrap/issues/81
 
@@ -573,8 +626,10 @@ public class PipingSpecs
         mergedStream2.ToArray().Should().Equal(unmergedStream.ToArray());
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_multiple_targets_and_not_hang_on_large_stdout_if_one_of_the_targets_throws_an_exception()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_multiple_targets_and_not_hang_on_large_stdout_if_one_of_the_targets_throws_an_exception(
+        CancellationToken cancellationToken
+    )
     {
         // https://github.com/Tyrrrz/CliWrap/issues/212
 
@@ -596,8 +651,10 @@ public class PipingSpecs
             .Contain("Expected exception.");
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_multiple_targets_and_not_hang_if_one_of_them_reads_past_the_end_of_stream()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_multiple_targets_and_not_hang_if_one_of_them_reads_past_the_end_of_stream(
+        CancellationToken cancellationToken
+    )
     {
         // https://github.com/Tyrrrz/CliWrap/issues/346
 
@@ -629,8 +686,10 @@ public class PipingSpecs
         await cmd.ExecuteAsync();
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_a_hierarchy_of_targets()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_a_hierarchy_of_targets(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         using var stream1 = new MemoryStream();
@@ -662,8 +721,10 @@ public class PipingSpecs
         stream3.ToArray().Should().Equal(stream4.ToArray());
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_with_buffering_and_also_pipe_the_stdout_into_a_stream()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_with_buffering_and_also_pipe_the_stdout_into_a_stream(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         using var stream = new MemoryStream();
@@ -683,8 +744,10 @@ public class PipingSpecs
         result.StandardOutput.Should().Be(streamContent);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_with_buffering_and_also_pipe_the_stdout_into_a_sync_delegate()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_with_buffering_and_also_pipe_the_stdout_into_a_sync_delegate(
+        CancellationToken cancellationToken
+    )
     {
         // https://github.com/Tyrrrz/CliWrap/issues/75
 
@@ -709,8 +772,10 @@ public class PipingSpecs
             );
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_try_to_execute_a_command_and_get_an_error_if_the_pipe_source_throws_an_exception()
+    [Test, Timeout(15000)]
+    public async Task I_can_try_to_execute_a_command_and_get_an_error_if_the_pipe_source_throws_an_exception(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd =
@@ -724,8 +789,10 @@ public class PipingSpecs
         await act.Should().ThrowAsync<Exception>();
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_try_to_execute_a_command_and_get_an_error_if_the_pipe_target_throws_an_exception()
+    [Test, Timeout(15000)]
+    public async Task I_can_try_to_execute_a_command_and_get_an_error_if_the_pipe_target_throws_an_exception(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd =
@@ -740,8 +807,10 @@ public class PipingSpecs
         await act.Should().ThrowAsync<Exception>();
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_try_to_execute_a_command_and_not_hang_on_large_stdout_if_the_pipe_target_throws_an_exception()
+    [Test, Timeout(15000)]
+    public async Task I_can_try_to_execute_a_command_and_not_hang_on_large_stdout_if_the_pipe_target_throws_an_exception(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath)
@@ -759,8 +828,10 @@ public class PipingSpecs
             .Contain("Expected exception.");
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_try_to_execute_a_command_and_have_it_finish_early_if_the_pipe_target_throws_an_exception()
+    [Test, Timeout(15000)]
+    public async Task I_can_try_to_execute_a_command_and_have_it_finish_early_if_the_pipe_target_throws_an_exception(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath)
@@ -781,8 +852,10 @@ public class PipingSpecs
         Process.IsRunning(task.ProcessId).Should().BeFalse();
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_not_hang_if_the_process_expects_stdin_but_none_is_provided()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_not_hang_if_the_process_expects_stdin_but_none_is_provided(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments("echo stdin");
@@ -791,8 +864,10 @@ public class PipingSpecs
         await cmd.ExecuteAsync();
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_not_hang_if_the_process_expects_stdin_but_empty_data_is_provided()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_not_hang_if_the_process_expects_stdin_but_empty_data_is_provided(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd =
@@ -802,8 +877,10 @@ public class PipingSpecs
         await cmd.ExecuteAsync();
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_not_hang_if_the_process_only_partially_consumes_stdin()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_not_hang_if_the_process_only_partially_consumes_stdin(
+        CancellationToken cancellationToken
+    )
     {
         // https://github.com/Tyrrrz/CliWrap/issues/74
 
@@ -828,8 +905,10 @@ public class PipingSpecs
         await cmd.ExecuteAsync();
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_not_hang_if_the_process_does_not_consume_stdin()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_not_hang_if_the_process_does_not_consume_stdin(
+        CancellationToken cancellationToken
+    )
     {
         // https://github.com/Tyrrrz/CliWrap/issues/74
 
@@ -847,8 +926,10 @@ public class PipingSpecs
         await cmd.ExecuteAsync();
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_not_hang_if_the_process_does_not_consume_stdin_even_if_the_source_cannot_be_canceled()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_not_hang_if_the_process_does_not_consume_stdin_even_if_the_source_cannot_be_canceled(
+        CancellationToken cancellationToken
+    )
     {
         // https://github.com/Tyrrrz/CliWrap/issues/74
 
@@ -864,8 +945,10 @@ public class PipingSpecs
         await cmd.ExecuteAsync();
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_not_hang_on_large_stdin_while_also_writing_stdout()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_not_hang_on_large_stdin_while_also_writing_stdout(
+        CancellationToken cancellationToken
+    )
     {
         // https://github.com/Tyrrrz/CliWrap/issues/61
 

@@ -8,14 +8,15 @@ using System.Threading.Tasks;
 using AwesomeAssertions;
 using CliWrap.EventStream;
 using PowerKit.Extensions;
-using Xunit;
 
 namespace CliWrap.Tests;
 
 public class PushEventStreamSpecs
 {
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_an_event_stream(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath)
@@ -33,8 +34,10 @@ public class PushEventStreamSpecs
         events.OfType<ExitedCommandEvent>().Single().ExitCode.Should().Be(0);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_unsubscribe_from_it_early()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_an_event_stream_and_unsubscribe_from_it_early(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath)
@@ -47,8 +50,10 @@ public class PushEventStreamSpecs
         events.Should().HaveCount(10);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_not_hang_on_large_stdout_and_stderr()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_an_event_stream_and_not_hang_on_large_stdout_and_stderr(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath)
@@ -66,8 +71,10 @@ public class PushEventStreamSpecs
         await cmd.Observe().ToArray();
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_not_hang_on_large_stdout_and_stderr_if_I_unsubscribe_from_it_early()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_an_event_stream_and_not_hang_on_large_stdout_and_stderr_if_I_unsubscribe_from_it_early(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath)
@@ -88,8 +95,10 @@ public class PushEventStreamSpecs
         events.Should().HaveCount(10);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_by_unsubscribing_from_it()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_by_unsubscribing_from_it(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["sleep", "00:00:20"]);
@@ -110,8 +119,10 @@ public class PushEventStreamSpecs
         Process.IsRunning(startedEvent.ProcessId).Should().BeFalse();
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_immediately()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_immediately(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         using var cts = new CancellationTokenSource();
@@ -137,8 +148,10 @@ public class PushEventStreamSpecs
             .Be(cts.Token);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_after_a_delay()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_after_a_delay(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         using var cts = new CancellationTokenSource();
@@ -164,8 +177,10 @@ public class PushEventStreamSpecs
             .Be(cts.Token);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_gracefully_after_a_delay()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_gracefully_after_a_delay(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         using var cts = new CancellationTokenSource();

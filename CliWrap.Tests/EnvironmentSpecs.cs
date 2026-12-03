@@ -1,20 +1,22 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using CliWrap.Buffered;
 using CliWrap.Tests.Utils.Extensions;
 using PowerKit;
 using PowerKit.Extensions;
-using Xunit;
 
 namespace CliWrap.Tests;
 
 public class EnvironmentSpecs
 {
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_with_a_custom_working_directory()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_with_a_custom_working_directory(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         using var dir = TempDirectory.Create();
@@ -37,8 +39,10 @@ public class EnvironmentSpecs
             .Be(Path.GetFullPath(dir.Path));
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_with_additional_environment_variables()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_with_additional_environment_variables(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var env = new Dictionary<string, string?> { ["foo"] = "bar", ["hello"] = "world" };
@@ -54,8 +58,10 @@ public class EnvironmentSpecs
         result.StandardOutput.Should().ConsistOfLines("bar", "world");
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_with_some_environment_variables_overwritten()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_with_some_environment_variables_overwritten(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var key = Guid.NewGuid();
