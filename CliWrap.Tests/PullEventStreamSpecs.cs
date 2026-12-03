@@ -8,14 +8,15 @@ using System.Threading.Tasks;
 using AwesomeAssertions;
 using CliWrap.EventStream;
 using PowerKit.Extensions;
-using Xunit;
 
 namespace CliWrap.Tests;
 
 public class PullEventStreamSpecs
 {
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_an_event_stream(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath)
@@ -23,7 +24,7 @@ public class PullEventStreamSpecs
 
         // Act
         var events = new List<CommandEvent>();
-        await foreach (var cmdEvent in cmd.ListenAsync())
+        await foreach (var cmdEvent in cmd.ListenAsync(cancellationToken))
             events.Add(cmdEvent);
 
         // Assert
@@ -35,8 +36,10 @@ public class PullEventStreamSpecs
         events.OfType<ExitedCommandEvent>().Single().ExitCode.Should().Be(0);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_abandon_it_early()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_an_event_stream_and_abandon_it_early(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath)
@@ -44,7 +47,7 @@ public class PullEventStreamSpecs
 
         // Act
         var i = 0;
-        await foreach (var _ in cmd.ListenAsync())
+        await foreach (var _ in cmd.ListenAsync(cancellationToken))
         {
             if (++i >= 10)
                 break;
@@ -54,8 +57,10 @@ public class PullEventStreamSpecs
         i.Should().Be(10);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_not_hang_on_large_stdout_and_stderr()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_an_event_stream_and_not_hang_on_large_stdout_and_stderr(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath)
@@ -70,14 +75,16 @@ public class PullEventStreamSpecs
             ]);
 
         // Act & assert
-        await foreach (var _ in cmd.ListenAsync())
+        await foreach (var _ in cmd.ListenAsync(cancellationToken))
         {
             // Drain the stream, see if the test times out
         }
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_not_hang_on_large_stdout_and_stderr_if_I_abandon_it_early()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_an_event_stream_and_not_hang_on_large_stdout_and_stderr_if_I_abandon_it_early(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath)
@@ -93,7 +100,7 @@ public class PullEventStreamSpecs
 
         // Act
         var i = 0;
-        await foreach (var _ in cmd.ListenAsync())
+        await foreach (var _ in cmd.ListenAsync(cancellationToken))
         {
             if (++i >= 10)
                 break;
@@ -103,15 +110,17 @@ public class PullEventStreamSpecs
         i.Should().Be(10);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_by_abandoning_it()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_by_abandoning_it(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["sleep", "00:00:20"]);
 
         // Act
         var processId = -1;
-        await foreach (var cmdEvent in cmd.ListenAsync())
+        await foreach (var cmdEvent in cmd.ListenAsync(cancellationToken))
         {
             if (cmdEvent is StartedCommandEvent startedEvent)
             {
@@ -130,11 +139,13 @@ public class PullEventStreamSpecs
         // No exception in this scenario
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_immediately()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_immediately(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
-        using var cts = new CancellationTokenSource();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         await cts.CancelAsync();
 
         var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["sleep", "00:00:20"]);
@@ -155,11 +166,13 @@ public class PullEventStreamSpecs
             .Be(cts.Token);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_after_a_delay()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_after_a_delay(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
-        using var cts = new CancellationTokenSource();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cts.CancelAfter(TimeSpan.FromSeconds(0.2));
 
         var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["sleep", "00:00:20"]);
@@ -180,8 +193,10 @@ public class PullEventStreamSpecs
             .Be(cts.Token);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_gracefully_after_a_delay()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_gracefully_after_a_delay(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         using var cts = new CancellationTokenSource();
@@ -196,7 +211,7 @@ public class PullEventStreamSpecs
                 var cmdEvent in cmd.ListenAsync(
                     Encoding.Default,
                     Encoding.Default,
-                    CancellationToken.None,
+                    cancellationToken,
                     cts.Token
                 )
             )

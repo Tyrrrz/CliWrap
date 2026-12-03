@@ -1,14 +1,16 @@
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
-using Xunit;
 
 namespace CliWrap.Tests;
 
 public class LineBreakSpecs
 {
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_split_the_stdout_by_newline()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_split_the_stdout_by_newline(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         const string data = "Foo\nBar\nBaz";
@@ -19,14 +21,16 @@ public class LineBreakSpecs
             data | Cli.Wrap(Dummy.Program.FilePath).WithArguments("echo stdin") | stdOutLines.Add;
 
         // Act
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         stdOutLines.Should().Equal("Foo", "Bar", "Baz");
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_split_the_stdout_by_caret_return()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_split_the_stdout_by_caret_return(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         const string data = "Foo\rBar\rBaz";
@@ -37,14 +41,16 @@ public class LineBreakSpecs
             data | Cli.Wrap(Dummy.Program.FilePath).WithArguments("echo stdin") | stdOutLines.Add;
 
         // Act
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         stdOutLines.Should().Equal("Foo", "Bar", "Baz");
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_split_the_stdout_by_caret_return_followed_by_newline()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_split_the_stdout_by_caret_return_followed_by_newline(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         const string data = "Foo\r\nBar\r\nBaz";
@@ -55,14 +61,16 @@ public class LineBreakSpecs
             data | Cli.Wrap(Dummy.Program.FilePath).WithArguments("echo stdin") | stdOutLines.Add;
 
         // Act
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         stdOutLines.Should().Equal("Foo", "Bar", "Baz");
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_and_split_the_stdout_by_newline_while_including_empty_lines()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_split_the_stdout_by_newline_while_including_empty_lines(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         const string data = "Foo\r\rBar\n\nBaz";
@@ -73,7 +81,7 @@ public class LineBreakSpecs
             data | Cli.Wrap(Dummy.Program.FilePath).WithArguments("echo stdin") | stdOutLines.Add;
 
         // Act
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         stdOutLines.Should().Equal("Foo", "", "Bar", "", "Baz");

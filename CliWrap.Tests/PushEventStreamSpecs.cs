@@ -8,21 +8,22 @@ using System.Threading.Tasks;
 using AwesomeAssertions;
 using CliWrap.EventStream;
 using PowerKit.Extensions;
-using Xunit;
 
 namespace CliWrap.Tests;
 
 public class PushEventStreamSpecs
 {
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_an_event_stream(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath)
             .WithArguments(["generate text", "--target", "all", "--lines", "1000"]);
 
         // Act
-        var events = await cmd.Observe().ToArray();
+        var events = await cmd.Observe(cancellationToken).ToArray();
 
         // Assert
         events.OfType<StartedCommandEvent>().Should().ContainSingle();
@@ -33,22 +34,26 @@ public class PushEventStreamSpecs
         events.OfType<ExitedCommandEvent>().Single().ExitCode.Should().Be(0);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_unsubscribe_from_it_early()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_an_event_stream_and_unsubscribe_from_it_early(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath)
             .WithArguments(["generate text", "--target", "all", "--lines", "1000"]);
 
         // Act
-        var events = await cmd.Observe().Take(10).ToArray();
+        var events = await cmd.Observe(cancellationToken).Take(10).ToArray();
 
         // Assert
         events.Should().HaveCount(10);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_not_hang_on_large_stdout_and_stderr()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_an_event_stream_and_not_hang_on_large_stdout_and_stderr(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath)
@@ -63,11 +68,13 @@ public class PushEventStreamSpecs
             ]);
 
         // Act & assert
-        await cmd.Observe().ToArray();
+        await cmd.Observe(cancellationToken).ToArray();
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_not_hang_on_large_stdout_and_stderr_if_I_unsubscribe_from_it_early()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_an_event_stream_and_not_hang_on_large_stdout_and_stderr_if_I_unsubscribe_from_it_early(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath)
@@ -82,20 +89,24 @@ public class PushEventStreamSpecs
             ]);
 
         // Act
-        var events = await cmd.Observe().Take(10).ToArray();
+        var events = await cmd.Observe(cancellationToken).Take(10).ToArray();
 
         // Assert
         events.Should().HaveCount(10);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_by_unsubscribing_from_it()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_by_unsubscribing_from_it(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["sleep", "00:00:20"]);
 
         // Act
-        var startedEvent = await cmd.Observe().OfType<StartedCommandEvent>().FirstAsync();
+        var startedEvent = await cmd.Observe(cancellationToken)
+            .OfType<StartedCommandEvent>()
+            .FirstAsync();
 
         // Assert
         try
@@ -110,11 +121,13 @@ public class PushEventStreamSpecs
         Process.IsRunning(startedEvent.ProcessId).Should().BeFalse();
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_immediately()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_immediately(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
-        using var cts = new CancellationTokenSource();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         await cts.CancelAsync();
 
         var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["sleep", "00:00:20"]);
@@ -128,7 +141,7 @@ public class PushEventStreamSpecs
                         if (cmdEvent is StandardOutputCommandEvent stdOutEvent)
                             stdOutEvent.Text.Should().NotContain("Done.");
                     },
-                    CancellationToken.None
+                    cancellationToken
                 );
 
         // Assert
@@ -137,11 +150,13 @@ public class PushEventStreamSpecs
             .Be(cts.Token);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_after_a_delay()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_after_a_delay(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
-        using var cts = new CancellationTokenSource();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cts.CancelAfter(TimeSpan.FromSeconds(0.2));
 
         var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["sleep", "00:00:20"]);
@@ -155,7 +170,7 @@ public class PushEventStreamSpecs
                         if (cmdEvent is StandardOutputCommandEvent stdOutEvent)
                             stdOutEvent.Text.Should().NotContain("Done.");
                     },
-                    CancellationToken.None
+                    cancellationToken
                 );
 
         // Assert
@@ -164,8 +179,10 @@ public class PushEventStreamSpecs
             .Be(cts.Token);
     }
 
-    [Fact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_gracefully_after_a_delay()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_gracefully_after_a_delay(
+        CancellationToken cancellationToken
+    )
     {
         // Arrange
         using var cts = new CancellationTokenSource();
@@ -175,14 +192,14 @@ public class PushEventStreamSpecs
 
         // Act
         var act = async () =>
-            await cmd.Observe(Encoding.Default, Encoding.Default, CancellationToken.None, cts.Token)
+            await cmd.Observe(Encoding.Default, Encoding.Default, cancellationToken, cts.Token)
                 .ForEachAsync(
                     cmdEvent =>
                     {
                         if (cmdEvent is StandardOutputCommandEvent stdOutEvent)
                             stdOutEvent.Text.Should().NotContain("Done.");
                     },
-                    CancellationToken.None
+                    cancellationToken
                 );
 
         // Assert

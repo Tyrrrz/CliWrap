@@ -1,17 +1,19 @@
 using System;
 using System.ComponentModel;
+using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
-using Xunit;
 
 namespace CliWrap.Tests;
 
 public class CredentialsSpecs
 {
-    [SkippableFact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_as_a_different_user()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_a_different_user(
+        CancellationToken cancellationToken
+    )
     {
-        Skip.IfNot(
+        Skip.Unless(
             OperatingSystem.IsWindows(),
             "Starting a process as another user is only supported on Windows."
         );
@@ -26,16 +28,18 @@ public class CredentialsSpecs
             );
 
         // Act
-        var act = async () => await cmd.ExecuteAsync();
+        var act = async () => await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         await act.Should().ThrowAsync<Win32Exception>();
     }
 
-    [SkippableFact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_as_a_different_user_under_the_specified_domain()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_a_different_user_under_the_specified_domain(
+        CancellationToken cancellationToken
+    )
     {
-        Skip.IfNot(
+        Skip.Unless(
             OperatingSystem.IsWindows(),
             "Starting a process as another user is only supported on Windows."
         );
@@ -53,16 +57,18 @@ public class CredentialsSpecs
             );
 
         // Act
-        var act = async () => await cmd.ExecuteAsync();
+        var act = async () => await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         await act.Should().ThrowAsync<Win32Exception>();
     }
 
-    [SkippableFact(Timeout = 15000)]
-    public async Task I_can_try_to_execute_a_command_as_a_different_user_and_get_an_error_if_the_operating_system_does_not_support_it()
+    [Test, Timeout(15000)]
+    public async Task I_can_try_to_execute_a_command_as_a_different_user_and_get_an_error_if_the_operating_system_does_not_support_it(
+        CancellationToken cancellationToken
+    )
     {
-        Skip.If(
+        Skip.When(
             OperatingSystem.IsWindows(),
             "Starting a process as another user is fully supported on Windows."
         );
@@ -72,7 +78,7 @@ public class CredentialsSpecs
             .WithCredentials(c => c.SetUserName("user123").SetPassword("pass123"));
 
         // Act
-        var act = async () => await cmd.ExecuteAsync();
+        var act = async () => await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         await act.Should().ThrowAsync<NotSupportedException>();
