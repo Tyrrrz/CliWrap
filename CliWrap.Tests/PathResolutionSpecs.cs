@@ -9,7 +9,8 @@ using PowerKit;
 
 namespace CliWrap.Tests;
 
-[Collection(PathMutatingCollection.Name)]
+// Tests that change the process-wide PATH must not run in parallel with each other
+[NotInParallel("PATH mutation")]
 public class PathResolutionSpecs
 {
     [Test, Timeout(15000)]
@@ -59,10 +60,12 @@ public class PathResolutionSpecs
         }
     }
 
-    [SkippableFact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_on_a_system_executable_using_its_file_name_and_not_run_a_copy_of_it_on_the_PATH()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_on_a_system_executable_using_its_file_name_and_not_run_a_copy_of_it_on_the_PATH(
+        CancellationToken cancellationToken
+    )
     {
-        Skip.IfNot(
+        Skip.Unless(
             OperatingSystem.IsWindows(),
             "The system directories are only searched before PATH on Windows."
         );
@@ -91,7 +94,7 @@ public class PathResolutionSpecs
                 .WithValidation(CommandResultValidation.None);
 
             // Act
-            var result = await cmd.ExecuteBufferedAsync();
+            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
             // Assert
             // The system whoami rejects these arguments, the copy would print them

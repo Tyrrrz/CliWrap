@@ -1,19 +1,24 @@
 using System;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using CliWrap.Buffered;
 using CliWrap.Tests.Utils.Extensions;
 using PowerKit;
-using Xunit;
 
 namespace CliWrap.Tests;
 
-[Collection(PathMutatingCollection.Name)]
+// Tests that change the process-wide PATH must not run in parallel with each other
+[NotInParallel("PATH mutation")]
 public class ScriptEscapingSpecs
 {
     // A script that forwards its arguments to another program, like npm.cmd or gradlew.bat do
-    private static async Task<string> CreateForwardingScriptAsync(string dirPath, string fileName)
+    private static async Task<string> CreateForwardingScriptAsync(
+        string dirPath,
+        string fileName,
+        CancellationToken cancellationToken
+    )
     {
         var filePath = Path.Combine(dirPath, fileName);
 
@@ -21,20 +26,25 @@ public class ScriptEscapingSpecs
             filePath,
             $"""
             @"{Dummy.Program.FilePath}" echo %* --separator ###
-            """
+            """,
+            cancellationToken
         );
 
         return filePath;
     }
 
-    [SkippableTheory(Timeout = 15000)]
-    [InlineData("forward.cmd")]
-    [InlineData("forward.bat")]
+    [Test, Timeout(15000)]
+    [Arguments("forward.cmd")]
+    [Arguments("forward.bat")]
     public async Task I_can_execute_a_command_on_a_script_and_have_its_arguments_passed_verbatim(
-        string fileName
+        string fileName,
+        CancellationToken cancellationToken
     )
     {
-        Skip.IfNot(OperatingSystem.IsWindows(), "Script files are only run by cmd.exe on Windows.");
+        Skip.Unless(
+            OperatingSystem.IsWindows(),
+            "Script files are only run by cmd.exe on Windows."
+        );
 
         // Arrange
         // Arguments that cmd.exe would otherwise read as operators, variables or escapes
@@ -64,21 +74,26 @@ public class ScriptEscapingSpecs
         ];
 
         using var dir = TempDirectory.Create();
-        var filePath = await CreateForwardingScriptAsync(dir.Path, fileName);
+        var filePath = await CreateForwardingScriptAsync(dir.Path, fileName, cancellationToken);
 
         var cmd = Cli.Wrap(filePath).WithArguments(arguments);
 
         // Act
-        var result = await cmd.ExecuteBufferedAsync();
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         result.StandardOutput.Trim().Should().Be(string.Join("###", arguments));
     }
 
-    [SkippableFact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_on_a_script_located_in_a_directory_with_special_characters_in_its_name()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_on_a_script_located_in_a_directory_with_special_characters_in_its_name(
+        CancellationToken cancellationToken
+    )
     {
-        Skip.IfNot(OperatingSystem.IsWindows(), "Script files are only run by cmd.exe on Windows.");
+        Skip.Unless(
+            OperatingSystem.IsWindows(),
+            "Script files are only run by cmd.exe on Windows."
+        );
 
         // Arrange
         using var dir = TempDirectory.Create();
@@ -87,46 +102,64 @@ public class ScriptEscapingSpecs
         var subDirPath = Path.Combine(dir.Path, "R&D (x) ^caret %PATH% 100%");
         Directory.CreateDirectory(subDirPath);
 
-        var filePath = await CreateForwardingScriptAsync(subDirPath, "forward.cmd");
+        var filePath = await CreateForwardingScriptAsync(
+            subDirPath,
+            "forward.cmd",
+            cancellationToken
+        );
 
         var cmd = Cli.Wrap(filePath).WithArguments(["a & echo INJECTED", "%PATH%"]);
 
         // Act
-        var result = await cmd.ExecuteBufferedAsync();
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         result.StandardOutput.Trim().Should().Be("a & echo INJECTED###%PATH%");
     }
 
-    [SkippableFact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_on_a_script_using_its_short_name_and_have_its_arguments_passed_verbatim()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_on_a_script_using_its_short_name_and_have_its_arguments_passed_verbatim(
+        CancellationToken cancellationToken
+    )
     {
-        Skip.IfNot(OperatingSystem.IsWindows(), "Script files are only run by cmd.exe on Windows.");
+        Skip.Unless(
+            OperatingSystem.IsWindows(),
+            "Script files are only run by cmd.exe on Windows."
+        );
 
         // Arrange
         using var dir = TempDirectory.Create();
-        await CreateForwardingScriptAsync(dir.Path, "forward-short.cmd");
+        await CreateForwardingScriptAsync(dir.Path, "forward-short.cmd", cancellationToken);
 
         using (Environment.ExtendPath(dir.Path))
         {
             var cmd = Cli.Wrap("forward-short").WithArguments(["a & echo INJECTED", "%PATH%"]);
 
             // Act
-            var result = await cmd.ExecuteBufferedAsync();
+            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
             // Assert
             result.StandardOutput.Trim().Should().Be("a & echo INJECTED###%PATH%");
         }
     }
 
-    [SkippableFact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_on_a_script_and_have_an_argument_with_non_breaking_spaces_passed_as_a_single_argument()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_on_a_script_and_have_an_argument_with_non_breaking_spaces_passed_as_a_single_argument(
+        CancellationToken cancellationToken
+    )
     {
-        Skip.IfNot(OperatingSystem.IsWindows(), "Script files are only run by cmd.exe on Windows.");
+        Skip.Unless(
+            OperatingSystem.IsWindows(),
+            "Script files are only run by cmd.exe on Windows."
+        );
 
         // Arrange
         using var dir = TempDirectory.Create();
-        var filePath = await CreateForwardingScriptAsync(dir.Path, "forward.cmd");
+        var filePath = await CreateForwardingScriptAsync(
+            dir.Path,
+            "forward.cmd",
+            cancellationToken
+        );
 
         // A raw argument string, so it is split again before being escaped for cmd.exe.
         // Only space and tab separate arguments, so this is one argument. The script's output
@@ -134,41 +167,54 @@ public class ScriptEscapingSpecs
         var cmd = Cli.Wrap(filePath).WithArguments("alpha\u00A0beta\u2003gamma");
 
         // Act
-        var result = await cmd.ExecuteBufferedAsync();
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         var output = result.StandardOutput.Trim();
         output.Should().StartWith("alpha").And.EndWith("gamma").And.NotContain("###");
     }
 
-    [SkippableTheory(Timeout = 15000)]
-    [InlineData(".")]
-    [InlineData(" ")]
-    [InlineData(". .")]
+    [Test, Timeout(15000)]
+    [Arguments(".")]
+    [Arguments(" ")]
+    [Arguments(". .")]
     public async Task I_can_execute_a_command_on_a_script_whose_path_has_trailing_dots_or_spaces_and_have_its_arguments_passed_verbatim(
-        string suffix
+        string suffix,
+        CancellationToken cancellationToken
     )
     {
-        Skip.IfNot(OperatingSystem.IsWindows(), "Script files are only run by cmd.exe on Windows.");
+        Skip.Unless(
+            OperatingSystem.IsWindows(),
+            "Script files are only run by cmd.exe on Windows."
+        );
 
         // Arrange
         using var dir = TempDirectory.Create();
-        var filePath = await CreateForwardingScriptAsync(dir.Path, "forward.cmd");
+        var filePath = await CreateForwardingScriptAsync(
+            dir.Path,
+            "forward.cmd",
+            cancellationToken
+        );
 
         // Windows ignores the trailing dots and spaces, so this still runs forward.cmd
         var cmd = Cli.Wrap(filePath + suffix).WithArguments(["a & echo INJECTED", "%PATH%"]);
 
         // Act
-        var result = await cmd.ExecuteBufferedAsync();
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         result.StandardOutput.Trim().Should().Be("a & echo INJECTED###%PATH%");
     }
 
-    [SkippableFact(Timeout = 15000)]
-    public async Task I_can_execute_a_command_on_a_script_using_a_relative_path_and_a_different_working_directory()
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_on_a_script_using_a_relative_path_and_a_different_working_directory(
+        CancellationToken cancellationToken
+    )
     {
-        Skip.IfNot(OperatingSystem.IsWindows(), "Script files are only run by cmd.exe on Windows.");
+        Skip.Unless(
+            OperatingSystem.IsWindows(),
+            "Script files are only run by cmd.exe on Windows."
+        );
 
         // Arrange
         // The script has to be under the current directory to have a relative path to it
@@ -178,7 +224,7 @@ public class ScriptEscapingSpecs
 
         try
         {
-            await CreateForwardingScriptAsync(dirPath, "forward-relative.cmd");
+            await CreateForwardingScriptAsync(dirPath, "forward-relative.cmd", cancellationToken);
 
             using var workingDir = TempDirectory.Create();
 
@@ -189,7 +235,7 @@ public class ScriptEscapingSpecs
                 .WithArguments(["a & echo INJECTED"]);
 
             // Act
-            var result = await cmd.ExecuteBufferedAsync();
+            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
             // Assert
             result.StandardOutput.Trim().Should().Be("a & echo INJECTED");
@@ -200,26 +246,34 @@ public class ScriptEscapingSpecs
         }
     }
 
-    [SkippableTheory(Timeout = 15000)]
-    [InlineData("\"{0}\"")]
-    [InlineData(" \"{0}\" ")]
-    [InlineData(" {0} ")]
+    [Test, Timeout(15000)]
+    [Arguments("\"{0}\"")]
+    [Arguments(" \"{0}\" ")]
+    [Arguments(" {0} ")]
     public async Task I_can_execute_a_command_on_a_script_whose_path_is_quoted_or_padded_and_have_its_arguments_passed_verbatim(
-        string format
+        string format,
+        CancellationToken cancellationToken
     )
     {
-        Skip.IfNot(OperatingSystem.IsWindows(), "Script files are only run by cmd.exe on Windows.");
+        Skip.Unless(
+            OperatingSystem.IsWindows(),
+            "Script files are only run by cmd.exe on Windows."
+        );
 
         // Arrange
         using var dir = TempDirectory.Create();
-        var filePath = await CreateForwardingScriptAsync(dir.Path, "forward.cmd");
+        var filePath = await CreateForwardingScriptAsync(
+            dir.Path,
+            "forward.cmd",
+            cancellationToken
+        );
 
         // System.Diagnostics.Process trims the path and starts the file inside the quotes
         var cmd = Cli.Wrap(string.Format(format, filePath))
             .WithArguments(["a & echo INJECTED", "%PATH%"]);
 
         // Act
-        var result = await cmd.ExecuteBufferedAsync();
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         result.StandardOutput.Trim().Should().Be("a & echo INJECTED###%PATH%");
