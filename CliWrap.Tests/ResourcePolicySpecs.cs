@@ -25,7 +25,7 @@ public class ResourcePolicySpecs
             .WithResourcePolicy(p => p.SetPriority(ProcessPriorityClass.High));
 
         // Act
-        var result = await cmd.ExecuteAsync();
+        var result = await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         result.ExitCode.Should().Be(0);
@@ -45,7 +45,7 @@ public class ResourcePolicySpecs
         var cmd = Cli.Wrap(Dummy.Program.FilePath).WithResourcePolicy(p => p.SetAffinity(0b1010)); // Cores 1 and 3
 
         // Act
-        var result = await cmd.ExecuteAsync();
+        var result = await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         result.ExitCode.Should().Be(0);
@@ -69,7 +69,7 @@ public class ResourcePolicySpecs
             );
 
         // Act
-        var result = await cmd.ExecuteAsync();
+        var result = await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         result.ExitCode.Should().Be(0);
@@ -90,7 +90,7 @@ public class ResourcePolicySpecs
             .WithResourcePolicy(p => p.SetMinWorkingSet(1024 * 1024));
 
         // Act
-        var act = async () => await cmd.ExecuteAsync();
+        var act = async () => await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         await act.Should().ThrowAsync<NotSupportedException>();

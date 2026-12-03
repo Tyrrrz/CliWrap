@@ -23,7 +23,7 @@ public class PushEventStreamSpecs
             .WithArguments(["generate text", "--target", "all", "--lines", "1000"]);
 
         // Act
-        var events = await cmd.Observe().ToArray();
+        var events = await cmd.Observe(cancellationToken).ToArray();
 
         // Assert
         events.OfType<StartedCommandEvent>().Should().ContainSingle();
@@ -44,7 +44,7 @@ public class PushEventStreamSpecs
             .WithArguments(["generate text", "--target", "all", "--lines", "1000"]);
 
         // Act
-        var events = await cmd.Observe().Take(10).ToArray();
+        var events = await cmd.Observe(cancellationToken).Take(10).ToArray();
 
         // Assert
         events.Should().HaveCount(10);
@@ -68,7 +68,7 @@ public class PushEventStreamSpecs
             ]);
 
         // Act & assert
-        await cmd.Observe().ToArray();
+        await cmd.Observe(cancellationToken).ToArray();
     }
 
     [Test, Timeout(15000)]
@@ -89,7 +89,7 @@ public class PushEventStreamSpecs
             ]);
 
         // Act
-        var events = await cmd.Observe().Take(10).ToArray();
+        var events = await cmd.Observe(cancellationToken).Take(10).ToArray();
 
         // Assert
         events.Should().HaveCount(10);
@@ -104,7 +104,9 @@ public class PushEventStreamSpecs
         var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["sleep", "00:00:20"]);
 
         // Act
-        var startedEvent = await cmd.Observe().OfType<StartedCommandEvent>().FirstAsync();
+        var startedEvent = await cmd.Observe(cancellationToken)
+            .OfType<StartedCommandEvent>()
+            .FirstAsync();
 
         // Assert
         try
@@ -125,7 +127,7 @@ public class PushEventStreamSpecs
     )
     {
         // Arrange
-        using var cts = new CancellationTokenSource();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         await cts.CancelAsync();
 
         var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["sleep", "00:00:20"]);
@@ -139,7 +141,7 @@ public class PushEventStreamSpecs
                         if (cmdEvent is StandardOutputCommandEvent stdOutEvent)
                             stdOutEvent.Text.Should().NotContain("Done.");
                     },
-                    CancellationToken.None
+                    cancellationToken
                 );
 
         // Assert
@@ -154,7 +156,7 @@ public class PushEventStreamSpecs
     )
     {
         // Arrange
-        using var cts = new CancellationTokenSource();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cts.CancelAfter(TimeSpan.FromSeconds(0.2));
 
         var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["sleep", "00:00:20"]);
@@ -168,7 +170,7 @@ public class PushEventStreamSpecs
                         if (cmdEvent is StandardOutputCommandEvent stdOutEvent)
                             stdOutEvent.Text.Should().NotContain("Done.");
                     },
-                    CancellationToken.None
+                    cancellationToken
                 );
 
         // Assert
@@ -190,14 +192,14 @@ public class PushEventStreamSpecs
 
         // Act
         var act = async () =>
-            await cmd.Observe(Encoding.Default, Encoding.Default, CancellationToken.None, cts.Token)
+            await cmd.Observe(Encoding.Default, Encoding.Default, cancellationToken, cts.Token)
                 .ForEachAsync(
                     cmdEvent =>
                     {
                         if (cmdEvent is StandardOutputCommandEvent stdOutEvent)
                             stdOutEvent.Text.Should().NotContain("Done.");
                     },
-                    CancellationToken.None
+                    cancellationToken
                 );
 
         // Assert

@@ -20,7 +20,7 @@ public class PathResolutionSpecs
         var cmd = Cli.Wrap("dotnet").WithArguments("--version");
 
         // Act
-        var result = await cmd.ExecuteBufferedAsync();
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         result.IsSuccess.Should().BeTrue();
@@ -39,14 +39,18 @@ public class PathResolutionSpecs
 
         // Arrange
         using var dir = TempDirectory.Create();
-        await File.WriteAllTextAsync(Path.Combine(dir.Path, "test-script.cmd"), "@echo hello");
+        await File.WriteAllTextAsync(
+            Path.Combine(dir.Path, "test-script.cmd"),
+            "@echo hello",
+            cancellationToken
+        );
 
         using (Environment.ExtendPath(dir.Path))
         {
             var cmd = Cli.Wrap("test-script");
 
             // Act
-            var result = await cmd.ExecuteBufferedAsync();
+            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
             // Assert
             result.IsSuccess.Should().BeTrue();

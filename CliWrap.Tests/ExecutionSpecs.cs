@@ -21,7 +21,7 @@ public class ExecutionSpecs
         var cmd = Cli.Wrap(Dummy.Program.FilePath);
 
         // Act
-        var result = await cmd.ExecuteAsync();
+        var result = await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         result.ExitCode.Should().Be(0);
@@ -38,7 +38,7 @@ public class ExecutionSpecs
         var cmd = Cli.Wrap(Dummy.Program.FilePath);
 
         // Act
-        var result = await cmd.ExecuteAsync();
+        var result = await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         ((int)result).Should().Be(0);
@@ -54,7 +54,7 @@ public class ExecutionSpecs
         var cmd = Cli.Wrap(Dummy.Program.FilePath);
 
         // Act
-        var task = cmd.ExecuteAsync();
+        var task = cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         task.ProcessId.Should().NotBe(0);
@@ -71,7 +71,7 @@ public class ExecutionSpecs
         var cmd = Cli.Wrap(Dummy.Program.FilePath);
 
         // Act & assert
-        await cmd.ExecuteAsync().ConfigureAwait(false);
+        await cmd.ExecuteAsync(cancellationToken).ConfigureAwait(false);
     }
 
     [Test, Timeout(15000)]
@@ -85,7 +85,8 @@ public class ExecutionSpecs
         // Act
         var result = await cmd.ExecuteAsync(
             startInfo => startInfo.Arguments = "exit 13",
-            process => process.PriorityBoostEnabled = false
+            process => process.PriorityBoostEnabled = false,
+            cancellationToken
         );
 
         // Assert
@@ -102,7 +103,7 @@ public class ExecutionSpecs
             .WithArguments(["generate binary", "--target", "all", "--length", "100000"]);
 
         // Act & assert
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
     }
 
     [Test, Timeout(15000)]
@@ -125,7 +126,7 @@ public class ExecutionSpecs
                 async (destination, cancellationToken) =>
                 {
                     await stdInLockTcs.Task.ConfigureAwait(false);
-                    await Task.Delay(50);
+                    await Task.Delay(50, cancellationToken);
 
                     await destination
                         .WriteAsync("Hello world!"u8.ToArray(), cancellationToken)
@@ -141,7 +142,7 @@ public class ExecutionSpecs
                 new NonPumpingSynchronizationContext()
             );
 
-            var task = cmd.ExecuteAsync().Task;
+            var task = cmd.ExecuteAsync(cancellationToken).Task;
             stdInLockTcs.TrySetResult();
 
             isCompleted = task.Wait(TimeSpan.FromSeconds(10));
@@ -149,7 +150,7 @@ public class ExecutionSpecs
 
         // Act
         thread.Start();
-        await Task.Run(thread.Join);
+        await Task.Run(thread.Join, cancellationToken);
 
         // Assert
         thread.IsAlive.Should().BeFalse();
@@ -162,7 +163,7 @@ public class ExecutionSpecs
     )
     {
         // Arrange
-        using var cts = new CancellationTokenSource();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         await cts.CancelAsync();
 
         var stdOutBuffer = new StringBuilder();
@@ -189,7 +190,7 @@ public class ExecutionSpecs
     )
     {
         // Arrange
-        using var cts = new CancellationTokenSource();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cts.CancelAfter(TimeSpan.FromSeconds(0.2));
 
         var stdOutBuffer = new StringBuilder();
@@ -231,7 +232,7 @@ public class ExecutionSpecs
             );
 
         // Act
-        var task = cmd.ExecuteAsync(CancellationToken.None, cts.Token);
+        var task = cmd.ExecuteAsync(cancellationToken, cts.Token);
         var act = async () => await task;
 
         // Assert

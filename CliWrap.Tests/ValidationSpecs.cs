@@ -17,7 +17,7 @@ public class ValidationSpecs
         var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["exit", "1"]);
 
         // Act
-        var act = async () => await cmd.ExecuteAsync();
+        var act = async () => await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         var ex = (await act.Should().ThrowAsync<CommandExecutionException>()).Which;
@@ -36,7 +36,7 @@ public class ValidationSpecs
         var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["exit", "1"]);
 
         // Act
-        var act = async () => await cmd.ExecuteBufferedAsync();
+        var act = async () => await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         var ex = (await act.Should().ThrowAsync<CommandExecutionException>()).Which;
@@ -58,7 +58,7 @@ public class ValidationSpecs
             .WithValidation(CommandResultValidation.None);
 
         // Act
-        var result = await cmd.ExecuteAsync();
+        var result = await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         result.ExitCode.Should().Be(1);

@@ -24,7 +24,7 @@ public class PullEventStreamSpecs
 
         // Act
         var events = new List<CommandEvent>();
-        await foreach (var cmdEvent in cmd.ListenAsync())
+        await foreach (var cmdEvent in cmd.ListenAsync(cancellationToken))
             events.Add(cmdEvent);
 
         // Assert
@@ -47,7 +47,7 @@ public class PullEventStreamSpecs
 
         // Act
         var i = 0;
-        await foreach (var _ in cmd.ListenAsync())
+        await foreach (var _ in cmd.ListenAsync(cancellationToken))
         {
             if (++i >= 10)
                 break;
@@ -75,7 +75,7 @@ public class PullEventStreamSpecs
             ]);
 
         // Act & assert
-        await foreach (var _ in cmd.ListenAsync())
+        await foreach (var _ in cmd.ListenAsync(cancellationToken))
         {
             // Drain the stream, see if the test times out
         }
@@ -100,7 +100,7 @@ public class PullEventStreamSpecs
 
         // Act
         var i = 0;
-        await foreach (var _ in cmd.ListenAsync())
+        await foreach (var _ in cmd.ListenAsync(cancellationToken))
         {
             if (++i >= 10)
                 break;
@@ -120,7 +120,7 @@ public class PullEventStreamSpecs
 
         // Act
         var processId = -1;
-        await foreach (var cmdEvent in cmd.ListenAsync())
+        await foreach (var cmdEvent in cmd.ListenAsync(cancellationToken))
         {
             if (cmdEvent is StartedCommandEvent startedEvent)
             {
@@ -145,7 +145,7 @@ public class PullEventStreamSpecs
     )
     {
         // Arrange
-        using var cts = new CancellationTokenSource();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         await cts.CancelAsync();
 
         var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["sleep", "00:00:20"]);
@@ -172,7 +172,7 @@ public class PullEventStreamSpecs
     )
     {
         // Arrange
-        using var cts = new CancellationTokenSource();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cts.CancelAfter(TimeSpan.FromSeconds(0.2));
 
         var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["sleep", "00:00:20"]);
@@ -211,7 +211,7 @@ public class PullEventStreamSpecs
                 var cmdEvent in cmd.ListenAsync(
                     Encoding.Default,
                     Encoding.Default,
-                    CancellationToken.None,
+                    cancellationToken,
                     cts.Token
                 )
             )

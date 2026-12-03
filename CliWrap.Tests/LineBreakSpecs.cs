@@ -21,7 +21,7 @@ public class LineBreakSpecs
             data | Cli.Wrap(Dummy.Program.FilePath).WithArguments("echo stdin") | stdOutLines.Add;
 
         // Act
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         stdOutLines.Should().Equal("Foo", "Bar", "Baz");
@@ -41,7 +41,7 @@ public class LineBreakSpecs
             data | Cli.Wrap(Dummy.Program.FilePath).WithArguments("echo stdin") | stdOutLines.Add;
 
         // Act
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         stdOutLines.Should().Equal("Foo", "Bar", "Baz");
@@ -61,7 +61,7 @@ public class LineBreakSpecs
             data | Cli.Wrap(Dummy.Program.FilePath).WithArguments("echo stdin") | stdOutLines.Add;
 
         // Act
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         stdOutLines.Should().Equal("Foo", "Bar", "Baz");
@@ -81,7 +81,7 @@ public class LineBreakSpecs
             data | Cli.Wrap(Dummy.Program.FilePath).WithArguments("echo stdin") | stdOutLines.Add;
 
         // Act
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         stdOutLines.Should().Equal("Foo", "", "Bar", "", "Baz");

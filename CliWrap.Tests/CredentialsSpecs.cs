@@ -28,7 +28,7 @@ public class CredentialsSpecs
             );
 
         // Act
-        var act = async () => await cmd.ExecuteAsync();
+        var act = async () => await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         await act.Should().ThrowAsync<Win32Exception>();
@@ -57,7 +57,7 @@ public class CredentialsSpecs
             );
 
         // Act
-        var act = async () => await cmd.ExecuteAsync();
+        var act = async () => await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         await act.Should().ThrowAsync<Win32Exception>();
@@ -78,7 +78,7 @@ public class CredentialsSpecs
             .WithCredentials(c => c.SetUserName("user123").SetPassword("pass123"));
 
         // Act
-        var act = async () => await cmd.ExecuteAsync();
+        var act = async () => await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         await act.Should().ThrowAsync<NotSupportedException>();

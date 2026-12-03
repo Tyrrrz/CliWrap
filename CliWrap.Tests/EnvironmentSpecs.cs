@@ -26,7 +26,7 @@ public class EnvironmentSpecs
             .WithWorkingDirectory(dir.Path);
 
         // Act
-        var result = await cmd.ExecuteBufferedAsync();
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         Path.GetFullPath(
@@ -52,7 +52,7 @@ public class EnvironmentSpecs
             .WithEnvironmentVariables(env);
 
         // Act
-        var result = await cmd.ExecuteBufferedAsync();
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         result.StandardOutput.Should().ConsistOfLines("bar", "world");
@@ -80,7 +80,7 @@ public class EnvironmentSpecs
                 );
 
             // Act
-            var result = await cmd.ExecuteBufferedAsync();
+            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
             // Assert
             result.StandardOutput.Should().ConsistOfLines("keep", "overwritten");

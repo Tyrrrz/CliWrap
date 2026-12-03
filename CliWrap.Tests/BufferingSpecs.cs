@@ -19,7 +19,7 @@ public class BufferingSpecs
             .WithArguments(["echo", "Hello stdout", "--target", "stdout"]);
 
         // Act
-        var result = await cmd.ExecuteBufferedAsync();
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         result.StandardOutput.Trim().Should().Be("Hello stdout");
@@ -36,7 +36,7 @@ public class BufferingSpecs
             .WithArguments(["echo", "Hello stderr", "--target", "stderr"]);
 
         // Act
-        var result = await cmd.ExecuteBufferedAsync();
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         result.StandardOutput.Should().BeEmpty();
@@ -53,7 +53,7 @@ public class BufferingSpecs
             .WithArguments(["echo", "Hello stdout and stderr", "--target", "all"]);
 
         // Act
-        var result = await cmd.ExecuteBufferedAsync();
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         result.StandardOutput.Trim().Should().Be("Hello stdout and stderr");
@@ -70,7 +70,7 @@ public class BufferingSpecs
             .WithArguments(["echo", "Hello stdout", "--target", "stdout"]);
 
         // Act
-        string result = await cmd.ExecuteBufferedAsync();
+        string result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         result.Trim().Should().Be("Hello stdout");
@@ -86,7 +86,7 @@ public class BufferingSpecs
             .WithArguments(["echo", "Hello stdout and stderr", "--target", "all"]);
 
         // Act
-        var (exitCode, stdOut, stdErr) = await cmd.ExecuteBufferedAsync();
+        var (exitCode, stdOut, stdErr) = await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         exitCode.Should().Be(0);
@@ -104,7 +104,7 @@ public class BufferingSpecs
             .WithArguments(["generate text", "--target", "all", "--length", "100000"]);
 
         // Act
-        var result = await cmd.ExecuteBufferedAsync();
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         result.StandardOutput.Should().NotBeNullOrWhiteSpace();
@@ -117,7 +117,7 @@ public class BufferingSpecs
     )
     {
         // Arrange
-        using var cts = new CancellationTokenSource();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         await cts.CancelAsync();
 
         var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["sleep", "00:00:20"]);
@@ -137,7 +137,7 @@ public class BufferingSpecs
     )
     {
         // Arrange
-        using var cts = new CancellationTokenSource();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cts.CancelAfter(TimeSpan.FromSeconds(0.2));
 
         var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["sleep", "00:00:20"]);
@@ -167,7 +167,7 @@ public class BufferingSpecs
             await cmd.ExecuteBufferedAsync(
                 Encoding.Default,
                 Encoding.Default,
-                CancellationToken.None,
+                cancellationToken,
                 cts.Token
             );
 

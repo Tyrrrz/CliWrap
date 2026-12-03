@@ -3,14 +3,11 @@ using System.Buffers;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.IO.Pipes;
-using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using CliWrap.Buffered;
-using Microsoft.Win32.SafeHandles;
 using PowerKit;
 using PowerKit.Extensions;
 
@@ -31,7 +28,7 @@ public class PipingSpecs
             ) | Cli.Wrap(Dummy.Program.FilePath).WithArguments("echo stdin");
 
         // Act
-        var result = await cmd.ExecuteBufferedAsync();
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         result.StandardOutput.Trim().Should().Be("Hello world!");
@@ -48,7 +45,7 @@ public class PipingSpecs
             | Cli.Wrap(Dummy.Program.FilePath).WithArguments("echo stdin");
 
         // Act
-        var result = await cmd.ExecuteBufferedAsync();
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         result.StandardOutput.Trim().Should().Be("Hello world!");
@@ -65,7 +62,7 @@ public class PipingSpecs
         var cmd = stream | Cli.Wrap(Dummy.Program.FilePath).WithArguments("echo stdin");
 
         // Act
-        var result = await cmd.ExecuteBufferedAsync();
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         result.StandardOutput.Trim().Should().Be("Hello world!");
@@ -78,14 +75,14 @@ public class PipingSpecs
     {
         // Arrange
         using var file = TempFile.Create();
-        await File.WriteAllTextAsync(file.Path, "Hello world!");
+        await File.WriteAllTextAsync(file.Path, "Hello world!", cancellationToken);
 
         var cmd =
             PipeSource.FromFile(file.Path)
             | Cli.Wrap(Dummy.Program.FilePath).WithArguments("echo stdin");
 
         // Act
-        var result = await cmd.ExecuteBufferedAsync();
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         result.StandardOutput.Trim().Should().Be("Hello world!");
@@ -98,7 +95,7 @@ public class PipingSpecs
     {
         // Arrange
         using var file = TempFile.Create();
-        await File.WriteAllTextAsync(file.Path, "Hello world!");
+        await File.WriteAllTextAsync(file.Path, "Hello world!", cancellationToken);
         using var fileHandle = File.OpenHandle(file.Path);
 
         var cmd =
@@ -106,7 +103,7 @@ public class PipingSpecs
             | Cli.Wrap(Dummy.Program.FilePath).WithArguments("echo stdin");
 
         // Act
-        var result = await cmd.ExecuteBufferedAsync();
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         result.StandardOutput.Trim().Should().Be("Hello world!");
@@ -124,7 +121,7 @@ public class PipingSpecs
         var cmd = data | Cli.Wrap(Dummy.Program.FilePath).WithArguments("echo stdin");
 
         // Act
-        var result = await cmd.ExecuteBufferedAsync();
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         result.StandardOutput.Trim().Should().Be("Hello world!");
@@ -141,7 +138,7 @@ public class PipingSpecs
         var cmd = data | Cli.Wrap(Dummy.Program.FilePath).WithArguments("echo stdin");
 
         // Act
-        var result = await cmd.ExecuteBufferedAsync();
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         result.StandardOutput.Trim().Should().Be("Hello world!");
@@ -156,7 +153,7 @@ public class PipingSpecs
         var cmd = "Hello world!" | Cli.Wrap(Dummy.Program.FilePath).WithArguments("echo stdin");
 
         // Act
-        var result = await cmd.ExecuteBufferedAsync();
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         result.StandardOutput.Trim().Should().Be("Hello world!");
@@ -174,7 +171,7 @@ public class PipingSpecs
             | Cli.Wrap(Dummy.Program.FilePath).WithArguments("length stdin");
 
         // Act
-        var result = await cmd.ExecuteBufferedAsync();
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         result.StandardOutput.Trim().Should().Be("100000");
@@ -200,7 +197,7 @@ public class PipingSpecs
             ) | Cli.Wrap(Dummy.Program.FilePath).WithArguments("length stdin");
 
         // Act
-        var result = await cmd.ExecuteBufferedAsync();
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         result.StandardOutput.Trim().Should().Be("5000");
@@ -219,7 +216,7 @@ public class PipingSpecs
             | Cli.Wrap(Dummy.Program.FilePath).WithArguments("length stdin");
 
         // Act
-        var result = await cmd.ExecuteBufferedAsync();
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         result.StandardOutput.Trim().Should().Be("5");
@@ -242,7 +239,7 @@ public class PipingSpecs
             );
 
         // Act
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         stream.Length.Should().Be(100_000);
@@ -262,7 +259,7 @@ public class PipingSpecs
             | PipeTarget.Create(origin => origin.CopyTo(stream));
 
         // Act
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         stream.Length.Should().Be(100_000);
@@ -281,7 +278,7 @@ public class PipingSpecs
                 .WithArguments(["generate binary", "--length", "100000"]) | stream;
 
         // Act
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         stream.Length.Should().Be(100_000);
@@ -301,7 +298,7 @@ public class PipingSpecs
             | PipeTarget.ToFile(file.Path);
 
         // Act
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         File.Exists(file.Path).Should().BeTrue();
@@ -328,7 +325,7 @@ public class PipingSpecs
             | PipeTarget.ToFile(fileHandle);
 
         // Act
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         File.Exists(file.Path).Should().BeTrue();
@@ -347,7 +344,7 @@ public class PipingSpecs
         var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["echo", "Hello world!"]) | buffer;
 
         // Act
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         buffer.ToString().Trim().Should().Be("Hello world!");
@@ -372,7 +369,7 @@ public class PipingSpecs
             );
 
         // Act
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         stdOutLinesCount.Should().Be(1000);
@@ -391,13 +388,14 @@ public class PipingSpecs
             | (
                 async (_, cancellationToken) =>
                 {
-                    await Task.Delay(1, cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    await Task.Yield();
                     stdOutLinesCount++;
                 }
             );
 
         // Act
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         stdOutLinesCount.Should().Be(1000);
@@ -416,7 +414,7 @@ public class PipingSpecs
             | (_ => stdOutLinesCount++);
 
         // Act
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         stdOutLinesCount.Should().Be(1000);
@@ -437,7 +435,7 @@ public class PipingSpecs
             | (stdOut, stdErr);
 
         // Act
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         stdOut.Length.Should().Be(100_000);
@@ -459,7 +457,7 @@ public class PipingSpecs
             | (stdOutBuffer, stdErrBuffer);
 
         // Act
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         stdOutBuffer.ToString().Trim().Should().Be("Hello world!");
@@ -493,7 +491,7 @@ public class PipingSpecs
             | (HandleStdOutAsync, HandleStdErrAsync);
 
         // Act
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         stdOutLinesCount.Should().Be(1000);
@@ -511,13 +509,15 @@ public class PipingSpecs
 
         async Task HandleStdOutAsync(string line, CancellationToken cancellationToken = default)
         {
-            await Task.Delay(1, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            await Task.Yield();
             stdOutLinesCount++;
         }
 
         async Task HandleStdErrAsync(string line, CancellationToken cancellationToken = default)
         {
-            await Task.Delay(1, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            await Task.Yield();
             stdErrLinesCount++;
         }
 
@@ -527,7 +527,7 @@ public class PipingSpecs
             | (HandleStdOutAsync, HandleStdErrAsync);
 
         // Act
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         stdOutLinesCount.Should().Be(1000);
@@ -549,7 +549,7 @@ public class PipingSpecs
             | (_ => stdOutLinesCount++, _ => stdErrLinesCount++);
 
         // Act
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         stdOutLinesCount.Should().Be(1000);
@@ -576,7 +576,7 @@ public class PipingSpecs
             );
 
         // Act
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         stream1.Length.Should().Be(100_000);
@@ -613,13 +613,13 @@ public class PipingSpecs
                 PipeTarget.ToStream(mergedStream1),
                 PipeTarget.ToStream(mergedStream2)
             )
-        ).ExecuteAsync();
+        ).ExecuteAsync(cancellationToken);
 
         // Assert
 
         // Run without merging to get the expected byte array (random seed is constant)
         using var unmergedStream = new MemoryStream();
-        await (cmd | PipeTarget.ToStream(unmergedStream)).ExecuteAsync();
+        await (cmd | PipeTarget.ToStream(unmergedStream)).ExecuteAsync(cancellationToken);
 
         unmergedStream.Length.Should().Be(1_000_000);
         mergedStream1.ToArray().Should().Equal(unmergedStream.ToArray());
@@ -643,7 +643,7 @@ public class PipingSpecs
             );
 
         // Act
-        var act = async () => await cmd.ExecuteAsync();
+        var act = async () => await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         (await act.Should().ThrowAsync<Exception>())
@@ -683,7 +683,7 @@ public class PipingSpecs
             );
 
         // Act & assert
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
     }
 
     [Test, Timeout(15000)]
@@ -709,7 +709,7 @@ public class PipingSpecs
             );
 
         // Act
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         stream1.Length.Should().Be(100_000);
@@ -734,12 +734,12 @@ public class PipingSpecs
             | stream;
 
         // Act
-        var result = await cmd.ExecuteBufferedAsync();
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         stream.Seek(0, SeekOrigin.Begin);
         using var streamReader = new StreamReader(stream);
-        var streamContent = await streamReader.ReadToEndAsync();
+        var streamContent = await streamReader.ReadToEndAsync(cancellationToken);
 
         result.StandardOutput.Should().Be(streamContent);
     }
@@ -759,7 +759,7 @@ public class PipingSpecs
             | delegateLines.Add;
 
         // Act
-        var result = await cmd.ExecuteBufferedAsync();
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
         // Assert
         delegateLines
@@ -783,7 +783,7 @@ public class PipingSpecs
             | Cli.Wrap(Dummy.Program.FilePath).WithArguments("echo stdin");
 
         // Act
-        var act = async () => await cmd.ExecuteAsync();
+        var act = async () => await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         await act.Should().ThrowAsync<Exception>();
@@ -801,7 +801,7 @@ public class PipingSpecs
             | PipeTarget.ToFile("non-existing-directory/file.txt");
 
         // Act
-        var act = async () => await cmd.ExecuteAsync();
+        var act = async () => await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         await act.Should().ThrowAsync<Exception>();
@@ -820,7 +820,7 @@ public class PipingSpecs
             );
 
         // Act
-        var act = async () => await cmd.ExecuteAsync();
+        var act = async () => await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
         (await act.Should().ThrowAsync<Exception>())
@@ -841,7 +841,7 @@ public class PipingSpecs
             );
 
         // Act
-        var task = cmd.ExecuteAsync();
+        var task = cmd.ExecuteAsync(cancellationToken);
         var act = async () => await task;
 
         // Assert
@@ -861,7 +861,7 @@ public class PipingSpecs
         var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments("echo stdin");
 
         // Act
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
     }
 
     [Test, Timeout(15000)]
@@ -874,7 +874,7 @@ public class PipingSpecs
             Array.Empty<byte>() | Cli.Wrap(Dummy.Program.FilePath).WithArguments("echo stdin");
 
         // Act
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
     }
 
     [Test, Timeout(15000)]
@@ -902,7 +902,7 @@ public class PipingSpecs
             | Cli.Wrap(Dummy.Program.FilePath).WithArguments(["echo stdin", "--length", "100000"]);
 
         // Act & assert
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
     }
 
     [Test, Timeout(15000)]
@@ -923,7 +923,7 @@ public class PipingSpecs
             ) | Cli.Wrap(Dummy.Program.FilePath).WithArguments(["echo stdin", "--length", "0"]);
 
         // Act & assert
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
     }
 
     [Test, Timeout(15000)]
@@ -942,7 +942,7 @@ public class PipingSpecs
             ) | Cli.Wrap(Dummy.Program.FilePath).WithArguments(["echo stdin", "--length", "0"]);
 
         // Act & assert
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
     }
 
     [Test, Timeout(15000)]
@@ -974,6 +974,6 @@ public class PipingSpecs
             ) | Cli.Wrap(Dummy.Program.FilePath).WithArguments("echo stdin");
 
         // Act & assert
-        await cmd.ExecuteAsync();
+        await cmd.ExecuteAsync(cancellationToken);
     }
 }
