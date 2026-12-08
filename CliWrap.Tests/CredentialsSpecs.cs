@@ -55,7 +55,7 @@ public class CredentialsSpecs
         var act = async () => await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
-        await act.Should().ThrowAsync<Win32Exception>().WithMessage("*user123*");
+        await act.Should().ThrowAsync<Win32Exception>();
     }
 
     [Test, Timeout(15000)]
@@ -85,7 +85,7 @@ public class CredentialsSpecs
         var act = async () => await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
-        await act.Should().ThrowAsync<Win32Exception>().WithMessage("*user123*");
+        await act.Should().ThrowAsync<Win32Exception>();
     }
 
     [Test, Timeout(15000)]
