@@ -73,7 +73,10 @@ public class ArgumentEscapingSpecs
     }
 
     [Test, Timeout(15000)]
-    [Arguments(["--foo", "bar baz"])]
+    // The space before --foo is needed to avoid treating that argument as an option on Windows,
+    // where the script forwards its arguments to the dummy program
+    // https://github.com/Tyrrrz/CliFx/issues/202
+    [Arguments([" --foo", "bar baz"])]
     [Arguments(["foo \"bar\" baz", "\"quoted\""])]
     [Arguments(["foo\\bar", "C:\\Program Files\\", "trailing\\"])]
     [Arguments(["$HOME", "a && b", "x;y|z"])]

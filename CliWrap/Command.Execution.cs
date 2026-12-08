@@ -14,6 +14,8 @@ namespace CliWrap;
 
 public partial class Command
 {
+    private static readonly string[] ExecutableFileExtensions = [".exe", ".cmd", ".bat"];
+
     // On Windows, we resolve the target's fully qualified path ourselves, instead of leaving it to
     // System.Diagnostics.Process, because:
     // - It's possible to execute a script (.cmd/.bat) without specifying its extension, which Process doesn't handle.
@@ -34,7 +36,8 @@ public partial class Command
                 ? trimmedFilePath[1..^1]
                 : trimmedFilePath;
 
-        var targetFileHasExtension = !string.IsNullOrWhiteSpace(Path.GetExtension(targetFilePath));
+        var targetFileExtension = Path.GetExtension(targetFilePath);
+        var targetFileHasExtension = !string.IsNullOrWhiteSpace(targetFileExtension);
 
         var targetFilePathHasDirectorySegments = !string.Equals(
             Path.GetFileName(targetFilePath),
@@ -47,10 +50,18 @@ public partial class Command
             ? [Directory.GetCurrentDirectory()]
             : Environment.GetProbeDirectoryPaths();
 
-        // If the target file path has no extension, try the ones that can be executed
-        var targetFilePathVariants = targetFileHasExtension
-            ? [targetFilePath]
-            : new[] { "exe", "cmd", "bat" }.Select(e => Path.ChangeExtension(targetFilePath, e));
+        // A name that doesn't end with an executable extension may still be missing one, even if it looks
+        // like it has one: "foo.bar" can be "foo.bar.exe". The name is also tried as is if it has an extension
+        // ("foo.bar" can be a file), but not if it has none: "npm" can be a shell script next to "npm.cmd".
+        var appendedTargetFilePathVariants = ExecutableFileExtensions.Select(e =>
+            targetFilePath + e
+        );
+
+        var targetFilePathVariants =
+            ExecutableFileExtensions.Contains(targetFileExtension, StringComparer.OrdinalIgnoreCase)
+                ? [targetFilePath]
+            : targetFileHasExtension ? appendedTargetFilePathVariants.Prepend(targetFilePath)
+            : appendedTargetFilePathVariants;
 
         var probeFilePaths =
             from probeDirectoryPath in probeDirectoryPaths
