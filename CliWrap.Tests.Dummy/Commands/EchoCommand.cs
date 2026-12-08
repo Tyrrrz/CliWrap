@@ -13,8 +13,8 @@ public partial class EchoCommand : ICommand
     [CommandParameter(0)]
     public required IReadOnlyList<string> Items { get; set; }
 
-    [CommandOption("target")]
-    public OutputTarget Target { get; set; } = OutputTarget.StdOut;
+    [CommandOption("target", Converter = typeof(OutputTargetInputConverter))]
+    public OutputTarget Target { get; set; } = OutputTarget.StandardOutput;
 
     [CommandOption("separator")]
     public string Separator { get; set; } = " ";

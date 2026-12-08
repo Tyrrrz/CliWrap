@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -14,7 +13,7 @@ namespace CliWrap.Tests;
 public class EnvironmentSpecs
 {
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_with_a_custom_working_directory(
+    public async Task I_can_execute_a_command_with_the_specified_working_directory(
         CancellationToken cancellationToken
     )
     {
@@ -22,7 +21,7 @@ public class EnvironmentSpecs
         using var dir = TempDirectory.Create();
 
         var cmd = Cli.Wrap(Dummy.Program.FilePath)
-            .WithArguments("cwd")
+            .WithArguments("pwd")
             .WithWorkingDirectory(dir.Path);
 
         // Act
@@ -45,11 +44,9 @@ public class EnvironmentSpecs
     )
     {
         // Arrange
-        var env = new Dictionary<string, string?> { ["foo"] = "bar", ["hello"] = "world" };
-
         var cmd = Cli.Wrap(Dummy.Program.FilePath)
             .WithArguments(["env", "foo", "hello"])
-            .WithEnvironmentVariables(env);
+            .WithEnvironmentVariables(env => env.Set("foo", "bar").Set("hello", "world"));
 
         // Act
         var result = await cmd.ExecuteBufferedAsync(cancellationToken);
@@ -64,10 +61,10 @@ public class EnvironmentSpecs
     )
     {
         // Arrange
-        var key = Guid.NewGuid();
-        var variableToKeep = $"CLIWRAP_TEST_KEEP_{key}";
-        var variableToOverwrite = $"CLIWRAP_TEST_OVERWRITE_{key}";
-        var variableToUnset = $"CLIWRAP_TEST_UNSET_{key}";
+        var salt = Guid.NewGuid();
+        var variableToKeep = $"CLIWRAP_TEST_KEEP_{salt}";
+        var variableToOverwrite = $"CLIWRAP_TEST_OVERWRITE_{salt}";
+        var variableToUnset = $"CLIWRAP_TEST_UNSET_{salt}";
 
         using (Environment.SetTempEnvironmentVariable(variableToKeep, "keep")) // will be left unchanged
         using (Environment.SetTempEnvironmentVariable(variableToOverwrite, "overwrite")) // will be overwritten

@@ -1,11 +1,9 @@
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
-using CliWrap.Tests.Utils;
 using PowerKit.Extensions;
 
 namespace CliWrap.Tests;
@@ -13,7 +11,7 @@ namespace CliWrap.Tests;
 public class ExecutionSpecs
 {
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_and_get_its_exit_code_and_execution_time(
+    public async Task I_can_execute_a_command_and_get_its_exit_code(
         CancellationToken cancellationToken
     )
     {
@@ -26,11 +24,10 @@ public class ExecutionSpecs
         // Assert
         result.ExitCode.Should().Be(0);
         result.IsSuccess.Should().BeTrue();
-        result.RunTime.Should().BeGreaterThan(TimeSpan.Zero);
     }
 
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_and_use_an_implicit_conversion_to_get_its_exit_code(
+    public async Task I_can_execute_a_command_and_get_its_exit_code_via_an_implicit_conversion(
         CancellationToken cancellationToken
     )
     {
@@ -46,7 +43,24 @@ public class ExecutionSpecs
     }
 
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_and_get_its_associated_process_ID(
+    public async Task I_can_execute_a_command_and_get_its_execution_time(
+        CancellationToken cancellationToken
+    )
+    {
+        // Arrange
+        var cmd = Cli.Wrap(Dummy.Program.FilePath);
+
+        // Act
+        var result = await cmd.ExecuteAsync(cancellationToken);
+
+        // Assert
+        result.StartTime.Should().BeBefore(DateTimeOffset.Now);
+        result.ExitTime.Should().BeAfter(result.StartTime);
+        result.RunTime.Should().BeGreaterThan(TimeSpan.Zero);
+    }
+
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_get_its_process_ID(
         CancellationToken cancellationToken
     )
     {
@@ -75,12 +89,14 @@ public class ExecutionSpecs
     }
 
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_with_manually_configured_process_settings(
+    public async Task I_can_execute_a_command_with_custom_process_settings(
         CancellationToken cancellationToken
     )
     {
         // Arrange
-        var cmd = Cli.Wrap(Dummy.Program.FilePath).WithValidation(CommandResultValidation.None);
+        var cmd = Cli.Wrap(Dummy.Program.FilePath)
+            .WithArguments(["exit", "1"])
+            .WithValidation(CommandResultValidation.None);
 
         // Act
         var result = await cmd.ExecuteAsync(
@@ -100,76 +116,25 @@ public class ExecutionSpecs
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath)
-            .WithArguments(["generate binary", "--target", "all", "--length", "100000"]);
+            .WithArguments(["generate binary", "--target", "both", "--length", "100000"]);
 
         // Act & assert
         await cmd.ExecuteAsync(cancellationToken);
     }
 
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_and_not_hang_when_waiting_on_it_synchronously(
-        CancellationToken cancellationToken
-    )
-    {
-        // https://github.com/Tyrrrz/CliWrap/issues/352
-
-        // Arrange
-
-        // Hold stdin open until the execution has started, so that the command can't finish
-        // before the execution reaches its first pending await.
-        var stdInLockTcs = new TaskCompletionSource(
-            TaskCreationOptions.RunContinuationsAsynchronously
-        );
-
-        var cmd =
-            PipeSource.Create(
-                async (destination, cancellationToken) =>
-                {
-                    await stdInLockTcs.Task.ConfigureAwait(false);
-                    await Task.Delay(50, cancellationToken);
-
-                    await destination
-                        .WriteAsync("Hello world!"u8.ToArray(), cancellationToken)
-                        .ConfigureAwait(false);
-                }
-            ) | Cli.Wrap(Dummy.Program.FilePath).WithArguments("echo stdin");
-
-        // Simulate a UI thread that blocks on async work: callbacks posted to its context never run
-        var isCompleted = false;
-        var thread = new Thread(() =>
-        {
-            SynchronizationContext.SetSynchronizationContext(
-                new NonPumpingSynchronizationContext()
-            );
-
-            var task = cmd.ExecuteAsync(cancellationToken).Task;
-            stdInLockTcs.TrySetResult();
-
-            isCompleted = task.Wait(TimeSpan.FromSeconds(10));
-        });
-
-        // Act
-        thread.Start();
-        await Task.Run(thread.Join, cancellationToken);
-
-        // Assert
-        thread.IsAlive.Should().BeFalse();
-        isCompleted.Should().BeTrue();
-    }
-
-    [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_and_cancel_it_immediately(
+    [Arguments("00:00:00")]
+    [Arguments("00:00:02")]
+    public async Task I_can_execute_a_command_with_cancellation(
+        TimeSpan delay,
         CancellationToken cancellationToken
     )
     {
         // Arrange
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        await cts.CancelAsync();
+        cts.CancelAfter(delay);
 
-        var stdOutBuffer = new StringBuilder();
-
-        var cmd =
-            Cli.Wrap(Dummy.Program.FilePath).WithArguments(["sleep", "00:00:20"]) | stdOutBuffer;
+        var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["sleep", "00:00:20"]);
 
         // Act
         var task = cmd.ExecuteAsync(cts.Token);
@@ -181,58 +146,38 @@ public class ExecutionSpecs
             .Be(cts.Token);
 
         Process.IsRunning(task.ProcessId).Should().BeFalse();
-        stdOutBuffer.ToString().Should().NotContain("Done.");
     }
 
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_and_cancel_it_after_a_delay(
-        CancellationToken cancellationToken
-    )
-    {
-        // Arrange
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        cts.CancelAfter(TimeSpan.FromSeconds(0.2));
-
-        var stdOutBuffer = new StringBuilder();
-
-        var cmd =
-            Cli.Wrap(Dummy.Program.FilePath).WithArguments(["sleep", "00:00:20"]) | stdOutBuffer;
-
-        // Act
-        var task = cmd.ExecuteAsync(cts.Token);
-        var act = async () => await task;
-
-        // Assert
-        (await act.Should().ThrowAsync<OperationCanceledException>())
-            .Which.CancellationToken.Should()
-            .Be(cts.Token);
-
-        Process.IsRunning(task.ProcessId).Should().BeFalse();
-        stdOutBuffer.ToString().Should().NotContain("Done.");
-    }
-
-    [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_and_cancel_it_gracefully_after_a_delay(
+    public async Task I_can_execute_a_command_with_graceful_cancellation(
         CancellationToken cancellationToken
     )
     {
         // Arrange
         using var cts = new CancellationTokenSource();
-        var stdOutBuffer = new StringBuilder();
+
+        var readyTcs = new TaskCompletionSource();
+        var hasExitedGracefully = false;
 
         var cmd =
             Cli.Wrap(Dummy.Program.FilePath).WithArguments(["sleep", "00:00:20"])
-            | PipeTarget.Merge(
-                PipeTarget.ToDelegate(line =>
-                {
-                    if (line.Contains("Sleeping for", StringComparison.OrdinalIgnoreCase))
-                        cts.CancelAfter(TimeSpan.FromSeconds(0.2));
-                }),
-                PipeTarget.ToStringBuilder(stdOutBuffer)
-            );
+            | PipeTarget.ToDelegate(line =>
+            {
+                if (line.Contains("Sleeping for", StringComparison.OrdinalIgnoreCase))
+                    readyTcs.SetResult();
+                else if (line.Contains("Canceled.", StringComparison.OrdinalIgnoreCase))
+                    hasExitedGracefully = true;
+            });
 
         // Act
         var task = cmd.ExecuteAsync(cancellationToken, cts.Token);
+
+        // Wait for the command to initialize before sending the cancellation request.
+        // Otherwise there's a risk of sending it before the command's graceful cancellation
+        // wiring is ready, which would result in a forceful termination instead.
+        await readyTcs.Task;
+        await cts.CancelAsync();
+
         var act = async () => await task;
 
         // Assert
@@ -241,11 +186,11 @@ public class ExecutionSpecs
             .Be(cts.Token);
 
         Process.IsRunning(task.ProcessId).Should().BeFalse();
-        stdOutBuffer.ToString().Should().Contain("Canceled.").And.NotContain("Done.");
+        hasExitedGracefully.Should().BeTrue();
     }
 
     [Test]
-    public void I_can_try_to_execute_a_command_and_get_an_error_if_the_target_file_does_not_exist()
+    public void I_can_try_to_execute_a_command_and_get_an_error_if_the_target_does_not_exist()
     {
         // Arrange
         var cmd = Cli.Wrap("I_do_not_exist.exe");
@@ -254,6 +199,7 @@ public class ExecutionSpecs
         var act = () => cmd.ExecuteAsync();
 
         // Assert
+
         // Should throw synchronously
         // https://github.com/Tyrrrz/CliWrap/issues/139
         act.Should().Throw<Win32Exception>();

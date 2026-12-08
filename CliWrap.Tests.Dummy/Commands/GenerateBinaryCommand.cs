@@ -14,8 +14,8 @@ public partial class GenerateBinaryCommand : ICommand
     // Tests rely on the random seed being fixed
     private readonly Random _random = new(1234567);
 
-    [CommandOption("target")]
-    public OutputTarget Target { get; set; } = OutputTarget.StdOut;
+    [CommandOption("target", Converter = typeof(OutputTargetInputConverter))]
+    public OutputTarget Target { get; set; } = OutputTarget.StandardOutput;
 
     [CommandOption("length")]
     public long Length { get; set; } = 100_000;

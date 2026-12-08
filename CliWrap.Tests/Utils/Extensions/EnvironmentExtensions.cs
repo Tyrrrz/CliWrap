@@ -16,10 +16,20 @@ internal static class EnvironmentExtensions
             return Disposable.Create(() => Environment.SetEnvironmentVariable(name, lastValue));
         }
 
-        public static IDisposable ExtendPath(string path) =>
+        public static IDisposable SetTempCurrentDirectory(string path)
+        {
+            var lastPath = Directory.GetCurrentDirectory();
+            Directory.SetCurrentDirectory(path);
+
+            return Disposable.Create(() => Directory.SetCurrentDirectory(lastPath));
+        }
+
+        public static IDisposable ExtendPath(string path, bool prepend = false) =>
             SetTempEnvironmentVariable(
                 "PATH",
-                Environment.GetEnvironmentVariable("PATH") + Path.PathSeparator + path
+                prepend
+                    ? path + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH")
+                    : Environment.GetEnvironmentVariable("PATH") + Path.PathSeparator + path
             );
     }
 }

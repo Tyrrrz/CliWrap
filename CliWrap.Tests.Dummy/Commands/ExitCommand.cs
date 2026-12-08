@@ -14,7 +14,7 @@ public partial class ExitCommand : ICommand
     public ValueTask ExecuteAsync(IConsole console)
     {
         if (ExitCode != 0)
-            throw new CommandException($"Exit code set to {ExitCode}", ExitCode);
+            throw new CommandException($"Exit code set to {ExitCode}.", ExitCode);
 
         return default;
     }

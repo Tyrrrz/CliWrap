@@ -95,7 +95,7 @@ var result = await Cli.Wrap("/path/to/cli")
     .WithStandardErrorPipe(PipeTarget.ToStringBuilder(stdErrBuffer))
     .ExecuteAsync();
 
-// Access stdout & stderr buffered in-memory as strings
+// Access captured stdout and stderr
 var stdOut = stdOutBuffer.ToString();
 var stdErr = stdErrBuffer.ToString();
 ```
@@ -298,7 +298,7 @@ var cmd = Cli.Wrap("git")
 
 #### `WithValidation(...)`
 
-Sets the strategy for validating the result of an execution.
+Sets the policy for validating the result of an execution.
 
 **Accepted values**:
 
@@ -567,10 +567,10 @@ These are essentially just extension methods that work by leveraging the [piping
 
 #### Buffered execution
 
-This execution model lets you run a process while buffering its standard output and error streams in-memory as text.
-The buffered data can then be accessed after the command finishes executing.
+This execution model lets you run a process and store the text it writes to the standard output and error streams in memory.
+The resulting data can then be accessed after the command finishes executing.
 
-In order to execute a command with buffering, call the `ExecuteBufferedAsync()` extension method:
+In order to execute a command this way, call the `ExecuteBufferedAsync()` extension method:
 
 ```csharp
 using CliWrap;

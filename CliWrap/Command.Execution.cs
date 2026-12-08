@@ -22,7 +22,7 @@ public partial class Command
     // BAT or CMD file, even if it's on the PATH. If the extension is specified, it will work in both cases.
     // A script path is also fully qualified because a script is started by cmd.exe, which looks for a
     // relative path in the working directory of the command and not in the current directory of this process.
-    internal string GetFullyQualifiedTargetFilePath()
+    internal string GetOptimallyQualifiedTargetFilePath()
     {
         // Currently, we only need this workaround for script files on Windows, so short-circuit
         // if we are on a different platform.
@@ -78,7 +78,7 @@ public partial class Command
             // https://github.com/dotnet/runtime/blob/9a50493f9f1125fda5e2212b9d6718bc7cdbc5c0/src/libraries/System.Diagnostics.Process/src/System/Diagnostics/Process.Unix.cs#L686-L728
             // MIT License, .NET Foundation
 
-            // Executable directory
+            // Process directory
             if (
                 Environment.ProcessPath?.NullIfWhiteSpace() is { } processPath
                 && Path.GetDirectoryName(processPath)?.NullIfWhiteSpace() is { } processDirPath
@@ -89,6 +89,11 @@ public partial class Command
 
             // Working directory
             yield return Directory.GetCurrentDirectory();
+
+            // System directories, which are searched before the PATH on Windows
+            // https://learn.microsoft.com/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw
+            yield return Environment.SystemDirectory;
+            yield return Environment.GetFolderPath(Environment.SpecialFolder.Windows);
 
             // Directories on the PATH
             if (Environment.GetEnvironmentVariable("PATH")?.Split(Path.PathSeparator) is { } paths)
@@ -652,7 +657,7 @@ public partial class Command
         CancellationToken gracefulCancellationToken = default
     )
     {
-        var targetFilePath = GetFullyQualifiedTargetFilePath();
+        var targetFilePath = GetOptimallyQualifiedTargetFilePath();
         var isCmdScript = IsCmdScript(targetFilePath);
 
         var processStartInfo = new ProcessStartInfo

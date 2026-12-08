@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using CliWrap.Buffered;
+using CliWrap.Tests.Dummy.Commands.Shared;
 using PowerKit;
 using PowerKit.Extensions;
 
@@ -35,7 +36,7 @@ public class PipingSpecs
     }
 
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdin_from_a_sync_anonymous_source(
+    public async Task I_can_execute_a_command_and_pipe_the_stdin_from_a_anonymous_source(
         CancellationToken cancellationToken
     )
     {
@@ -246,7 +247,7 @@ public class PipingSpecs
     }
 
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_a_sync_anonymous_target(
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_a_anonymous_target(
         CancellationToken cancellationToken
     )
     {
@@ -351,12 +352,12 @@ public class PipingSpecs
     }
 
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_an_async_delegate(
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_line_by_line_into_an_async_delegate(
         CancellationToken cancellationToken
     )
     {
         // Arrange
-        var stdOutLinesCount = 0;
+        var stdOutLines = new List<string>();
 
         var cmd =
             Cli.Wrap(Dummy.Program.FilePath).WithArguments(["generate text", "--lines", "1000"])
@@ -364,7 +365,7 @@ public class PipingSpecs
                 async line =>
                 {
                     await Task.Yield();
-                    stdOutLinesCount++;
+                    stdOutLines.Add(line);
                 }
             );
 
@@ -372,25 +373,25 @@ public class PipingSpecs
         await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
-        stdOutLinesCount.Should().Be(1000);
+        stdOutLines.Should().HaveCount(1000);
     }
 
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_an_async_delegate_with_cancellation(
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_line_by_line_into_an_async_delegate_with_cancellation(
         CancellationToken cancellationToken
     )
     {
         // Arrange
-        var stdOutLinesCount = 0;
+        var stdOutLines = new List<string>();
 
         var cmd =
             Cli.Wrap(Dummy.Program.FilePath).WithArguments(["generate text", "--lines", "1000"])
             | (
-                async (_, cancellationToken) =>
+                async (line, cancellationToken) =>
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     await Task.Yield();
-                    stdOutLinesCount++;
+                    stdOutLines.Add(line);
                 }
             );
 
@@ -398,26 +399,56 @@ public class PipingSpecs
         await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
-        stdOutLinesCount.Should().Be(1000);
+        stdOutLines.Should().HaveCount(1000);
     }
 
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_a_sync_delegate(
+    [Arguments(LineBreak.LineFeed)]
+    [Arguments(LineBreak.CaretReturn)]
+    [Arguments(LineBreak.CaretReturnLineFeed)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_line_by_line_into_a_delegate(
+        LineBreak lineBreak,
         CancellationToken cancellationToken
     )
     {
         // Arrange
-        var stdOutLinesCount = 0;
+        var stdOutLines = new List<string>();
 
         var cmd =
-            Cli.Wrap(Dummy.Program.FilePath).WithArguments(["generate text", "--lines", "1000"])
-            | (_ => stdOutLinesCount++);
+            Cli.Wrap(Dummy.Program.FilePath)
+                .WithArguments([
+                    "generate text",
+                    "--lines",
+                    "1000",
+                    "--line-break",
+                    lineBreak.ToString(),
+                ]) | stdOutLines.Add;
 
         // Act
         await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
-        stdOutLinesCount.Should().Be(1000);
+        stdOutLines.Should().HaveCount(1000).And.OnlyContain(line => line.Length == 100);
+    }
+
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_line_by_line_into_a_delegate_without_skipping_empty_lines(
+        CancellationToken cancellationToken
+    )
+    {
+        // Arrange
+        var stdOutLines = new List<string>();
+
+        var cmd =
+            "Foo\n\nBar\r\rBaz\n\rQux"
+            | Cli.Wrap(Dummy.Program.FilePath).WithArguments(["echo stdin"])
+            | stdOutLines.Add;
+
+        // Act
+        await cmd.ExecuteAsync(cancellationToken);
+
+        // Assert
+        stdOutLines.Should().Equal(["Foo", "", "Bar", "", "Baz", "", "Qux"]);
     }
 
     [Test, Timeout(15000)]
@@ -431,7 +462,7 @@ public class PipingSpecs
 
         var cmd =
             Cli.Wrap(Dummy.Program.FilePath)
-                .WithArguments(["generate binary", "--target", "all", "--length", "100000"])
+                .WithArguments(["generate binary", "--target", "both", "--length", "100000"])
             | (stdOut, stdErr);
 
         // Act
@@ -453,7 +484,7 @@ public class PipingSpecs
 
         var cmd =
             Cli.Wrap(Dummy.Program.FilePath)
-                .WithArguments(["echo", "Hello world!", "--target", "all"])
+                .WithArguments(["echo", "Hello world!", "--target", "both"])
             | (stdOutBuffer, stdErrBuffer);
 
         // Act
@@ -465,95 +496,95 @@ public class PipingSpecs
     }
 
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdout_and_stderr_into_separate_async_delegates(
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_and_stderr_line_by_line_into_separate_async_delegates(
         CancellationToken cancellationToken
     )
     {
         // Arrange
-        var stdOutLinesCount = 0;
-        var stdErrLinesCount = 0;
+        var stdOutLines = new List<string>();
+        var stdErrLines = new List<string>();
 
         async Task HandleStdOutAsync(string line)
         {
             await Task.Yield();
-            stdOutLinesCount++;
+            stdOutLines.Add(line);
         }
 
         async Task HandleStdErrAsync(string line)
         {
             await Task.Yield();
-            stdErrLinesCount++;
+            stdErrLines.Add(line);
         }
 
         var cmd =
             Cli.Wrap(Dummy.Program.FilePath)
-                .WithArguments(["generate text", "--target", "all", "--lines", "1000"])
+                .WithArguments(["generate text", "--target", "both", "--lines", "1000"])
             | (HandleStdOutAsync, HandleStdErrAsync);
 
         // Act
         await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
-        stdOutLinesCount.Should().Be(1000);
-        stdErrLinesCount.Should().Be(1000);
+        stdOutLines.Should().HaveCount(1000);
+        stdErrLines.Should().HaveCount(1000);
     }
 
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdout_and_stderr_into_separate_async_delegates_with_cancellation(
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_and_stderr_line_by_line_into_separate_async_delegates_with_cancellation(
         CancellationToken cancellationToken
     )
     {
         // Arrange
-        var stdOutLinesCount = 0;
-        var stdErrLinesCount = 0;
+        var stdOutLines = new List<string>();
+        var stdErrLines = new List<string>();
 
         async Task HandleStdOutAsync(string line, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
             await Task.Yield();
-            stdOutLinesCount++;
+            stdOutLines.Add(line);
         }
 
         async Task HandleStdErrAsync(string line, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
             await Task.Yield();
-            stdErrLinesCount++;
+            stdErrLines.Add(line);
         }
 
         var cmd =
             Cli.Wrap(Dummy.Program.FilePath)
-                .WithArguments(["generate text", "--target", "all", "--lines", "1000"])
+                .WithArguments(["generate text", "--target", "both", "--lines", "1000"])
             | (HandleStdOutAsync, HandleStdErrAsync);
 
         // Act
         await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
-        stdOutLinesCount.Should().Be(1000);
-        stdErrLinesCount.Should().Be(1000);
+        stdOutLines.Should().HaveCount(1000);
+        stdErrLines.Should().HaveCount(1000);
     }
 
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdout_and_stderr_into_separate_sync_delegates(
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_and_stderr_line_by_line_into_separate_delegates(
         CancellationToken cancellationToken
     )
     {
         // Arrange
-        var stdOutLinesCount = 0;
-        var stdErrLinesCount = 0;
+        var stdOutLines = new List<string>();
+        var stdErrLines = new List<string>();
 
         var cmd =
             Cli.Wrap(Dummy.Program.FilePath)
-                .WithArguments(["generate text", "--target", "all", "--lines", "1000"])
-            | (_ => stdOutLinesCount++, _ => stdErrLinesCount++);
+                .WithArguments(["generate text", "--target", "both", "--lines", "1000"])
+            | (_ => stdOutLines.Add(_), _ => stdErrLines.Add(_));
 
         // Act
         await cmd.ExecuteAsync(cancellationToken);
 
         // Assert
-        stdOutLinesCount.Should().Be(1000);
-        stdErrLinesCount.Should().Be(1000);
+        stdOutLines.Should().HaveCount(1000);
+        stdErrLines.Should().HaveCount(1000);
     }
 
     [Test, Timeout(15000)]
@@ -745,7 +776,7 @@ public class PipingSpecs
     }
 
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_with_buffering_and_also_pipe_the_stdout_into_a_sync_delegate(
+    public async Task I_can_execute_a_command_with_buffering_and_also_pipe_the_stdout_into_a_delegate(
         CancellationToken cancellationToken
     )
     {

@@ -13,19 +13,23 @@ public partial class GenerateTextCommand : ICommand
 {
     // Tests rely on the random seed being fixed
     private readonly Random _random = new(1234567);
+
     private static readonly char[] AllowedChars = Enumerable
         .Range(32, 94)
         .Select(i => (char)i)
         .ToArray();
 
-    [CommandOption("target")]
-    public OutputTarget Target { get; set; } = OutputTarget.StdOut;
+    [CommandOption("target", Converter = typeof(OutputTargetInputConverter))]
+    public OutputTarget Target { get; set; } = OutputTarget.StandardOutput;
 
     [CommandOption("length")]
     public int Length { get; set; } = 100_000;
 
     [CommandOption("lines")]
     public int LinesCount { get; set; } = 1;
+
+    [CommandOption("line-break", Converter = typeof(LineBreakInputConverter))]
+    public LineBreak LineBreak { get; set; } = LineBreak.Default;
 
     public async ValueTask ExecuteAsync(IConsole console)
     {
@@ -48,7 +52,7 @@ public partial class GenerateTextCommand : ICommand
             );
 
             foreach (var writer in console.GetWriters(Target))
-                await writer.WriteLineAsync(line);
+                await writer.WriteAsync(line + LineBreak.ToLiteral());
         }
     }
 }

@@ -11,8 +11,8 @@ namespace CliWrap.Tests.Dummy.Commands;
 [Command("echo stdin")]
 public partial class EchoStdInCommand : ICommand
 {
-    [CommandOption("target")]
-    public OutputTarget Target { get; set; } = OutputTarget.StdOut;
+    [CommandOption("target", Converter = typeof(OutputTargetInputConverter))]
+    public OutputTarget Target { get; set; } = OutputTarget.StandardOutput;
 
     [CommandOption("length")]
     public long Length { get; set; } = long.MaxValue;

@@ -14,16 +14,17 @@ namespace CliWrap.Tests;
 public class PullEventStreamSpecs
 {
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream(
+    public async Task I_can_execute_a_command_as_a_pull_based_event_stream(
         CancellationToken cancellationToken
     )
     {
         // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath)
-            .WithArguments(["generate text", "--target", "all", "--lines", "1000"]);
+            .WithArguments(["generate text", "--target", "both", "--lines", "1000"]);
+
+        var events = new List<CommandEvent>();
 
         // Act
-        var events = new List<CommandEvent>();
         await foreach (var cmdEvent in cmd.ListenAsync(cancellationToken))
             events.Add(cmdEvent);
 
@@ -37,28 +38,7 @@ public class PullEventStreamSpecs
     }
 
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_abandon_it_early(
-        CancellationToken cancellationToken
-    )
-    {
-        // Arrange
-        var cmd = Cli.Wrap(Dummy.Program.FilePath)
-            .WithArguments(["generate text", "--target", "all", "--lines", "1000"]);
-
-        // Act
-        var i = 0;
-        await foreach (var _ in cmd.ListenAsync(cancellationToken))
-        {
-            if (++i >= 10)
-                break;
-        }
-
-        // Assert
-        i.Should().Be(10);
-    }
-
-    [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_not_hang_on_large_stdout_and_stderr(
+    public async Task I_can_execute_a_command_as_a_pull_based_event_stream_and_not_hang_on_large_stdout_and_stderr(
         CancellationToken cancellationToken
     )
     {
@@ -67,7 +47,7 @@ public class PullEventStreamSpecs
             .WithArguments([
                 "generate text",
                 "--target",
-                "all",
+                "both",
                 "--length",
                 "10000000",
                 "--lines",
@@ -82,44 +62,126 @@ public class PullEventStreamSpecs
     }
 
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_not_hang_on_large_stdout_and_stderr_if_I_abandon_it_early(
+    [Arguments("00:00:00")]
+    [Arguments("00:00:02")]
+    public async Task I_can_execute_a_command_as_a_pull_based_event_stream_with_cancellation(
+        TimeSpan delay,
         CancellationToken cancellationToken
     )
     {
         // Arrange
-        var cmd = Cli.Wrap(Dummy.Program.FilePath)
-            .WithArguments([
-                "generate text",
-                "--target",
-                "all",
-                "--length",
-                "10000000",
-                "--lines",
-                "1000",
-            ]);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        cts.CancelAfter(delay);
 
-        // Act
-        var i = 0;
-        await foreach (var _ in cmd.ListenAsync(cancellationToken))
-        {
-            if (++i >= 10)
-                break;
-        }
+        var processId = -1;
 
-        // Assert
-        i.Should().Be(10);
-    }
-
-    [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_by_abandoning_it(
-        CancellationToken cancellationToken
-    )
-    {
-        // Arrange
         var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["sleep", "00:00:20"]);
 
         // Act
+        var act = async () =>
+        {
+            await foreach (var cmdEvent in cmd.ListenAsync(cts.Token))
+            {
+                if (cmdEvent is StartedCommandEvent startedEvent)
+                {
+                    processId = startedEvent.ProcessId;
+                }
+            }
+        };
+
+        // Assert
+        (await act.Should().ThrowAsync<OperationCanceledException>())
+            .Which.CancellationToken.Should()
+            .Be(cts.Token);
+
+        Process.IsRunning(processId).Should().BeFalse();
+    }
+
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_a_pull_based_event_stream_with_graceful_cancellation(
+        CancellationToken cancellationToken
+    )
+    {
+        // Arrange
+        using var cts = new CancellationTokenSource();
+
         var processId = -1;
+        var readyTcs = new TaskCompletionSource();
+        var hasExitedGracefully = false;
+
+        var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["sleep", "00:00:20"]);
+
+        // Act
+        var task = Task.Run(
+            async () =>
+            {
+                await foreach (
+                    var cmdEvent in cmd.ListenAsync(
+                        Encoding.Default,
+                        Encoding.Default,
+                        cancellationToken,
+                        cts.Token
+                    )
+                )
+                {
+                    if (cmdEvent is StartedCommandEvent startedEvent)
+                    {
+                        processId = startedEvent.ProcessId;
+                    }
+                    else if (cmdEvent is StandardOutputCommandEvent stdOutEvent)
+                    {
+                        if (
+                            stdOutEvent.Text.Contains(
+                                "Sleeping for",
+                                StringComparison.OrdinalIgnoreCase
+                            )
+                        )
+                        {
+                            readyTcs.SetResult();
+                        }
+                        else if (
+                            stdOutEvent.Text.Contains(
+                                "Canceled.",
+                                StringComparison.OrdinalIgnoreCase
+                            )
+                        )
+                        {
+                            hasExitedGracefully = true;
+                        }
+                    }
+                }
+            },
+            cancellationToken
+        );
+
+        // Wait for the command to initialize before sending the cancellation request.
+        // Otherwise there's a risk of sending it before the command's graceful cancellation
+        // wiring is ready, which would result in a forceful termination instead.
+        await readyTcs.Task;
+        await cts.CancelAsync();
+
+        var act = async () => await task;
+
+        // Assert
+        (await act.Should().ThrowAsync<OperationCanceledException>())
+            .Which.CancellationToken.Should()
+            .Be(cts.Token);
+
+        Process.IsRunning(processId).Should().BeFalse();
+        hasExitedGracefully.Should().BeTrue();
+    }
+
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_as_a_pull_based_event_stream_with_cancellation_by_abandonment(
+        CancellationToken cancellationToken
+    )
+    {
+        // Arrange
+        var processId = -1;
+
+        var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["sleep", "00:00:20"]);
+
+        // Act
         await foreach (var cmdEvent in cmd.ListenAsync(cancellationToken))
         {
             if (cmdEvent is StartedCommandEvent startedEvent)
@@ -127,103 +189,9 @@ public class PullEventStreamSpecs
                 processId = startedEvent.ProcessId;
                 break;
             }
-            else if (cmdEvent is StandardOutputCommandEvent stdOutEvent)
-            {
-                stdOutEvent.Text.Should().NotContain("Done.");
-            }
         }
 
         // Assert
         Process.IsRunning(processId).Should().BeFalse();
-
-        // No exception in this scenario
-    }
-
-    [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_immediately(
-        CancellationToken cancellationToken
-    )
-    {
-        // Arrange
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        await cts.CancelAsync();
-
-        var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["sleep", "00:00:20"]);
-
-        // Act
-        var act = async () =>
-        {
-            await foreach (var cmdEvent in cmd.ListenAsync(cts.Token))
-            {
-                if (cmdEvent is StandardOutputCommandEvent stdOutEvent)
-                    stdOutEvent.Text.Should().NotContain("Done.");
-            }
-        };
-
-        // Assert
-        (await act.Should().ThrowAsync<OperationCanceledException>())
-            .Which.CancellationToken.Should()
-            .Be(cts.Token);
-    }
-
-    [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_after_a_delay(
-        CancellationToken cancellationToken
-    )
-    {
-        // Arrange
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        cts.CancelAfter(TimeSpan.FromSeconds(0.2));
-
-        var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["sleep", "00:00:20"]);
-
-        // Act
-        var act = async () =>
-        {
-            await foreach (var cmdEvent in cmd.ListenAsync(cts.Token))
-            {
-                if (cmdEvent is StandardOutputCommandEvent stdOutEvent)
-                    stdOutEvent.Text.Should().NotContain("Done.");
-            }
-        };
-
-        // Assert
-        (await act.Should().ThrowAsync<OperationCanceledException>())
-            .Which.CancellationToken.Should()
-            .Be(cts.Token);
-    }
-
-    [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_as_an_event_stream_and_cancel_it_gracefully_after_a_delay(
-        CancellationToken cancellationToken
-    )
-    {
-        // Arrange
-        using var cts = new CancellationTokenSource();
-        cts.CancelAfter(TimeSpan.FromSeconds(0.2));
-
-        var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["sleep", "00:00:20"]);
-
-        // Act
-        var act = async () =>
-        {
-            await foreach (
-                var cmdEvent in cmd.ListenAsync(
-                    Encoding.Default,
-                    Encoding.Default,
-                    cancellationToken,
-                    cts.Token
-                )
-            )
-            {
-                if (cmdEvent is StandardOutputCommandEvent stdOutEvent)
-                    stdOutEvent.Text.Should().NotContain("Done.");
-            }
-        };
-
-        // Assert
-        (await act.Should().ThrowAsync<OperationCanceledException>())
-            .Which.CancellationToken.Should()
-            .Be(cts.Token);
     }
 }

@@ -9,10 +9,10 @@ internal static class OutputTargetExtensions
     {
         public IEnumerable<ConsoleWriter> GetWriters(OutputTarget target)
         {
-            if (target.HasFlag(OutputTarget.StdOut))
+            if (target.HasFlag(OutputTarget.StandardOutput))
                 yield return console.Output;
 
-            if (target.HasFlag(OutputTarget.StdErr))
+            if (target.HasFlag(OutputTarget.StandardError))
                 yield return console.Error;
         }
     }

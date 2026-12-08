@@ -7,6 +7,7 @@ namespace CliWrap.Buffered;
 /// <summary>
 /// Buffered execution model.
 /// </summary>
+// TODO: (breaking change) rename from Buffering to Capture
 public static class BufferedCommandExtensions
 {
     /// <inheritdoc cref="BufferedCommandExtensions" />

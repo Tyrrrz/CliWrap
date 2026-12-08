@@ -6,99 +6,231 @@ using AwesomeAssertions;
 using CliWrap.Buffered;
 using CliWrap.Tests.Utils.Extensions;
 using PowerKit;
+using PowerKit.Extensions;
 
 namespace CliWrap.Tests;
 
-// Tests that change the process-wide PATH must not run in parallel with each other
-[NotInParallel("PATH mutation")]
+// Modifying current process's state: working directory and environment variables
+[NotInParallel]
 public class PathResolutionSpecs
 {
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_on_an_executable_using_its_short_name(
+    public async Task I_can_execute_a_command_on_an_executable_located_in_the_working_directory_by_its_unqualified_file_name(
         CancellationToken cancellationToken
     )
     {
         // Arrange
-        var cmd = Cli.Wrap("dotnet").WithArguments("--version");
+        using var dir = TempDirectory.Create();
+        Directory.Copy(Path.GetDirectoryName(Dummy.Program.FilePath), dir.Path);
 
-        // Act
-        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
+        var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["echo", "Hello world!"]);
 
-        // Assert
-        result.IsSuccess.Should().BeTrue();
-        result.StandardOutput.Trim().Should().MatchRegex(@"^\d+\.\d+\.\d+$");
+        using (Environment.SetTempCurrentDirectory(dir.Path))
+        {
+            // Act
+            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
+
+            // Assert
+            result.StandardOutput.Trim().Should().Be("Hello world!");
+        }
     }
 
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_on_a_script_using_its_short_name(
+    public async Task I_can_execute_a_command_on_an_executable_located_in_the_working_directory_by_its_unqualified_file_name_without_extension(
         CancellationToken cancellationToken
     )
     {
         Skip.Unless(
             OperatingSystem.IsWindows(),
-            "Path resolution for scripts is only required on Windows."
+            "Extension-less resolution for executables is only relevant to Windows."
+        );
+
+        // Arrange
+        using var dir = TempDirectory.Create();
+        Directory.Copy(Path.GetDirectoryName(Dummy.Program.FilePath), dir.Path);
+
+        var cmd = Cli.Wrap(Path.GetFileNameWithoutExtension(Dummy.Program.FilePath))
+            .WithArguments(["echo", "Hello world!"]);
+
+        using (Environment.SetTempCurrentDirectory(dir.Path))
+        {
+            // Act
+            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
+
+            // Assert
+            result.StandardOutput.Trim().Should().Be("Hello world!");
+        }
+    }
+
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_on_a_script_located_in_the_working_directory_by_its_unqualified_file_name(
+        CancellationToken cancellationToken
+    )
+    {
+        Skip.Unless(
+            OperatingSystem.IsWindows(),
+            "Extension-less resolution for scripts is only relevant to Windows."
         );
 
         // Arrange
         using var dir = TempDirectory.Create();
         await File.WriteAllTextAsync(
             Path.Combine(dir.Path, "test-script.cmd"),
-            "@echo hello",
+            "@echo Hello world!",
             cancellationToken
         );
 
-        using (Environment.ExtendPath(dir.Path))
-        {
-            var cmd = Cli.Wrap("test-script");
+        var cmd = Cli.Wrap("test-script");
 
+        using (Environment.SetTempCurrentDirectory(dir.Path))
+        {
             // Act
             var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
             // Assert
-            result.IsSuccess.Should().BeTrue();
-            result.StandardOutput.Trim().Should().Be("hello");
+            result.StandardOutput.Trim().Should().Be("Hello world!");
         }
     }
 
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_on_a_system_executable_using_its_file_name_and_not_run_a_copy_of_it_on_the_PATH(
+    public async Task I_can_execute_a_command_on_an_executable_located_on_the_PATH_by_its_unqualified_file_name(
+        CancellationToken cancellationToken
+    )
+    {
+        // Arrange
+        using var dir = TempDirectory.Create();
+        Directory.Copy(Path.GetDirectoryName(Dummy.Program.FilePath), dir.Path);
+
+        var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["echo", "Hello world!"]);
+
+        using (Environment.ExtendPath(dir.Path))
+        {
+            // Act
+            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
+
+            // Assert
+            result.StandardOutput.Trim().Should().Be("Hello world!");
+        }
+    }
+
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_on_an_executable_located_on_the_PATH_by_its_unqualified_file_name_without_extension(
         CancellationToken cancellationToken
     )
     {
         Skip.Unless(
             OperatingSystem.IsWindows(),
-            "The system directories are only searched before PATH on Windows."
+            "Extension-less resolution for executables is only relevant to Windows."
         );
 
         // Arrange
-        // A program named like a system executable, in a directory that comes first on the PATH
         using var dir = TempDirectory.Create();
-        var dummyDirPath = Path.GetDirectoryName(Dummy.Program.FilePath)!;
-        foreach (var filePath in Directory.GetFiles(dummyDirPath))
-            File.Copy(filePath, Path.Combine(dir.Path, Path.GetFileName(filePath)));
+        Directory.Copy(Path.GetDirectoryName(Dummy.Program.FilePath), dir.Path);
 
+        var cmd = Cli.Wrap(Path.GetFileNameWithoutExtension(Dummy.Program.FilePath))
+            .WithArguments(["echo", "Hello world!"]);
+
+        using (Environment.ExtendPath(dir.Path))
+        {
+            // Act
+            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
+
+            // Assert
+            result.StandardOutput.Trim().Should().Be("Hello world!");
+        }
+    }
+
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_on_a_script_located_on_the_PATH_by_its_unqualified_file_name_without_extension(
+        CancellationToken cancellationToken
+    )
+    {
+        Skip.Unless(
+            OperatingSystem.IsWindows(),
+            "Extension-less resolution for scripts is only relevant to Windows."
+        );
+
+        // Arrange
+        using var dir = TempDirectory.Create();
+        await File.WriteAllTextAsync(
+            Path.Combine(dir.Path, "test-script.cmd"),
+            "@echo Hello world!",
+            cancellationToken
+        );
+
+        var cmd = Cli.Wrap("test-script");
+
+        using (Environment.ExtendPath(dir.Path))
+        {
+            // Act
+            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
+
+            // Assert
+            result.StandardOutput.Trim().Should().Be("Hello world!");
+        }
+    }
+
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_on_an_executable_located_in_the_system_directory_by_its_unqualified_file_name(
+        CancellationToken cancellationToken
+    )
+    {
+        Skip.Unless(
+            OperatingSystem.IsWindows(),
+            "System directory is a concept that is only relevant to Windows."
+        );
+
+        // Arrange
+        using var dir = TempDirectory.Create();
+        Directory.Copy(Path.GetDirectoryName(Dummy.Program.FilePath), dir.Path);
         File.Move(
             Path.Combine(dir.Path, Path.GetFileName(Dummy.Program.FilePath)),
             Path.Combine(dir.Path, "whoami.exe")
         );
 
-        using (
-            Environment.SetTempEnvironmentVariable(
-                "PATH",
-                dir.Path + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH")
-            )
-        )
+        using (Environment.ExtendPath(dir.Path, true))
         {
             var cmd = Cli.Wrap("whoami.exe")
-                .WithArguments(["echo", "shadowed"])
+                .WithArguments(["echo", "Hello world!"])
                 .WithValidation(CommandResultValidation.None);
 
             // Act
             var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
             // Assert
-            // The system whoami rejects these arguments, the copy would print them
-            result.StandardOutput.Should().NotContain("shadowed");
+            result.StandardOutput.Should().NotContain("Hello world!");
+        }
+    }
+
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_on_an_executable_located_in_the_system_directory_by_its_unqualified_file_name_without_extension(
+        CancellationToken cancellationToken
+    )
+    {
+        Skip.Unless(
+            OperatingSystem.IsWindows(),
+            "System directory is a concept that is only relevant to Windows."
+        );
+
+        // Arrange
+        using var dir = TempDirectory.Create();
+        Directory.Copy(Path.GetDirectoryName(Dummy.Program.FilePath), dir.Path);
+        File.Move(
+            Path.Combine(dir.Path, Path.GetFileName(Dummy.Program.FilePath)),
+            Path.Combine(dir.Path, "whoami.exe")
+        );
+
+        using (Environment.ExtendPath(dir.Path, true))
+        {
+            var cmd = Cli.Wrap("whoami")
+                .WithArguments(["echo", "Hello world!"])
+                .WithValidation(CommandResultValidation.None);
+
+            // Act
+            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
+
+            // Assert
+            result.StandardOutput.Should().NotContain("Hello world!");
         }
     }
 }
