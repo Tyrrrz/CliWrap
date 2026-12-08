@@ -25,8 +25,7 @@ public class WindowsPathResolutionProbe
         string Description,
         string TypedName,
         string[] CurrentDirFiles,
-        string[] PathDirFiles,
-        bool SkipShellExecute = false
+        string[] PathDirFiles
     );
 
     private static readonly Scenario[] Scenarios =
@@ -44,8 +43,14 @@ public class WindowsPathResolutionProbe
         new("directory segment, exe", @"sub\foo", [@"sub\foo.exe"], []),
         new("directory segment, cmd", @"sub\foo", [@"sub\foo.cmd"], []),
         new("trailing dot, cmd", "foo.cmd.", ["foo.cmd"], []),
-        // A file with no extension may make ShellExecute show an "open with" dialog, so only CreateProcess is tried
-        new("extensionless file and cmd in cwd", "foo", ["foo", "foo.cmd"], [], true),
+        new("trailing dot, exe", "foo.exe.", ["foo.exe"], []),
+        new("trailing dot, bat", "foo.bat.", ["foo.bat"], []),
+        // A file with no extension may make ShellExecute show an "open with" dialog or fail with error 1155
+        // (no associated app). Close the dialog if it appears when running this locally.
+        new("plain foo and foo.cmd in cwd", "foo", ["foo", "foo.cmd"], []),
+        new("plain foo in cwd, foo.cmd on PATH", "foo", ["foo"], ["foo.cmd"]),
+        new("plain foo on PATH, foo.cmd in cwd", "foo", ["foo.cmd"], ["foo"]),
+        new("plain foo and foo.exe in cwd", "foo", ["foo", "foo.exe"], []),
     ];
 
     private static void CreateFiles(string dirPath, string[] fileNames)
@@ -160,9 +165,7 @@ public class WindowsPathResolutionProbe
             using (Environment.SetTempCurrentDirectory(currentDir.Path))
             using (Environment.ExtendPath(pathDir.Path))
             {
-                var shellExecute = scenario.SkipShellExecute
-                    ? "(skipped)"
-                    : RunNatively(scenario.TypedName, true);
+                var shellExecute = RunNatively(scenario.TypedName, true);
 
                 var createProcess = RunNatively(scenario.TypedName, false);
                 var cliWrap = await RunWithCliWrapAsync(scenario.TypedName);

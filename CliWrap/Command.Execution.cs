@@ -14,7 +14,9 @@ namespace CliWrap;
 
 public partial class Command
 {
-    private static readonly string[] ExecutableFileExtensions = [".exe", ".cmd", ".bat"];
+    // Appended to a file name without an extension, in this order. It matches what the Run dialog does:
+    // "foo" runs foo.exe before foo.bat, and foo.bat before foo.cmd.
+    private static readonly string[] ExecutableFileExtensions = [".exe", ".bat", ".cmd"];
 
     // On Windows, we resolve the target's fully qualified path ourselves, instead of leaving it to
     // System.Diagnostics.Process, because:
@@ -31,13 +33,16 @@ public partial class Command
 
         // System.Diagnostics.Process trims outer spaces in the file path and also up to a single pair of quotes
         var trimmedFilePath = TargetFilePath.Trim();
-        var targetFilePath =
+        var unquotedFilePath =
             trimmedFilePath.Length >= 2 && trimmedFilePath[0] == '"' && trimmedFilePath[^1] == '"'
                 ? trimmedFilePath[1..^1]
                 : trimmedFilePath;
 
-        var targetFileExtension = Path.GetExtension(targetFilePath);
-        var targetFileHasExtension = !string.IsNullOrWhiteSpace(targetFileExtension);
+        // Windows ignores trailing dots and spaces in a file name, so "foo.cmd." runs foo.cmd
+        var targetFilePath = unquotedFilePath.TrimEnd('.', ' ').NullIfWhiteSpace()
+            ?? unquotedFilePath;
+
+        var targetFileHasExtension = !string.IsNullOrWhiteSpace(Path.GetExtension(targetFilePath));
 
         var targetFilePathHasDirectorySegments = !string.Equals(
             Path.GetFileName(targetFilePath),
@@ -50,18 +55,12 @@ public partial class Command
             ? [Directory.GetCurrentDirectory()]
             : Environment.GetProbeDirectoryPaths();
 
-        // A name that doesn't end with an executable extension may still be missing one, even if it looks
-        // like it has one: "foo.bar" can be "foo.bar.exe". The name is also tried as is if it has an extension
-        // ("foo.bar" can be a file), but not if it has none: "npm" can be a shell script next to "npm.cmd".
-        var appendedTargetFilePathVariants = ExecutableFileExtensions.Select(e =>
-            targetFilePath + e
-        );
-
-        var targetFilePathVariants =
-            ExecutableFileExtensions.Contains(targetFileExtension, StringComparer.OrdinalIgnoreCase)
-                ? [targetFilePath]
-            : targetFileHasExtension ? appendedTargetFilePathVariants.Prepend(targetFilePath)
-            : appendedTargetFilePathVariants;
+        // A name with an extension is used as is, even if it looks incomplete: "foo.bar" doesn't run foo.bar.exe.
+        // A name without an extension may be any of the executable files, which is also how scripts
+        // can be started without their extension.
+        var targetFilePathVariants = targetFileHasExtension
+            ? [targetFilePath]
+            : ExecutableFileExtensions.Select(e => targetFilePath + e);
 
         var probeFilePaths =
             from probeDirectoryPath in probeDirectoryPaths
