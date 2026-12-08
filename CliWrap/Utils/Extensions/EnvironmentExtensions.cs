@@ -28,8 +28,8 @@ internal static class EnvironmentExtensions
             // https://learn.microsoft.com/windows/win32/shell/app-registration#finding-an-application-executable
             if (OperatingSystem.IsWindows())
             {
-                yield return Environment.GetFolderPath(Environment.SpecialFolder.Windows);
                 yield return Environment.SystemDirectory;
+                yield return Environment.GetFolderPath(Environment.SpecialFolder.Windows);
             }
 
             // Directories on the PATH

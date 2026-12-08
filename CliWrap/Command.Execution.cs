@@ -56,11 +56,12 @@ public partial class Command
             : Environment.GetProbeDirectoryPaths();
 
         // A name with an extension is used as is, even if it looks incomplete: "foo.bar" doesn't run foo.bar.exe.
-        // A name without an extension may be any of the executable files, which is also how scripts
-        // can be started without their extension.
+        // A name without an extension may be any of the executable files, which is also how scripts can be
+        // started without their extension. The name itself is tried last in each directory. Such a file can't
+        // be run, but it still shadows the executables in the directories that follow, as in the Run dialog.
         var targetFilePathVariants = targetFileHasExtension
             ? [targetFilePath]
-            : ExecutableFileExtensions.Select(e => targetFilePath + e);
+            : ExecutableFileExtensions.Select(e => targetFilePath + e).Append(targetFilePath);
 
         var probeFilePaths =
             from probeDirectoryPath in probeDirectoryPaths

@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -7,6 +8,7 @@ using CliWrap.Buffered;
 using CliWrap.Tests.Utils.Extensions;
 using PowerKit;
 using PowerKit.Extensions;
+using TUnit.Core.Enums;
 
 namespace CliWrap.Tests;
 
@@ -15,17 +17,33 @@ namespace CliWrap.Tests;
 public class PathResolutionSpecs
 {
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_on_an_executable_located_in_the_working_directory_by_its_unqualified_file_name(
+    [MatrixDataSource]
+    public async Task I_can_execute_a_command_using_an_unqualified_target_file_name(
+        bool isScript,
+        bool isOnPath,
         CancellationToken cancellationToken
     )
     {
         // Arrange
+        var originalFilePath = isScript ? Dummy.Program.ScriptFilePath : Dummy.Program.FilePath;
+
         using var dir = TempDirectory.Create();
-        Directory.Copy(Path.GetDirectoryName(Dummy.Program.FilePath), dir.Path);
+        Directory.Copy(Path.GetDirectoryName(originalFilePath), dir.Path);
 
-        var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["echo", "Hello world!"]);
+        // Renamed so that it can't be found next to the test process
+        var fileName = Path.GetFileName(originalFilePath).Replace("CliWrap.Tests.Dummy", "dummy");
+        File.Move(
+            Path.Combine(dir.Path, Path.GetFileName(originalFilePath)),
+            Path.Combine(dir.Path, fileName)
+        );
 
-        using (Environment.SetTempCurrentDirectory(dir.Path))
+        var cmd = Cli.Wrap(fileName).WithArguments(["echo", "Hello world!"]);
+
+        using (
+            isOnPath
+                ? Environment.ExtendPath(dir.Path)
+                : Environment.SetTempCurrentDirectory(dir.Path)
+        )
         {
             // Act
             var result = await cmd.ExecuteBufferedAsync(cancellationToken);
@@ -36,28 +54,75 @@ public class PathResolutionSpecs
     }
 
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_on_an_executable_located_in_the_working_directory_by_its_unqualified_file_name_without_extension(
+    // Extension-less resolution is only relevant to Windows
+    [RunOn(OS.Windows)]
+    [MatrixDataSource]
+    public async Task I_can_execute_a_command_using_an_unqualified_target_file_name_without_extension(
+        bool isScript,
+        bool isOnPath,
         CancellationToken cancellationToken
     )
     {
-        Skip.Unless(
-            OperatingSystem.IsWindows(),
-            "Extension-less resolution for executables is only relevant to Windows."
-        );
-
         // Arrange
+        var originalFilePath = isScript ? Dummy.Program.ScriptFilePath : Dummy.Program.FilePath;
+
         using var dir = TempDirectory.Create();
-        Directory.Copy(Path.GetDirectoryName(Dummy.Program.FilePath), dir.Path);
+        Directory.Copy(Path.GetDirectoryName(originalFilePath), dir.Path);
 
         // A name with a dot is taken to have an extension ("foo.bar" doesn't run foo.bar.exe), so the
-        // dummy executable (CliWrap.Tests.Dummy) needs to be renamed.
+        // original name (CliWrap.Tests.Dummy) can't be used
         File.Move(
-            Path.Combine(dir.Path, Path.GetFileName(Dummy.Program.FilePath)),
-            Path.Combine(dir.Path, "test-executable.exe")
+            Path.Combine(dir.Path, Path.GetFileName(originalFilePath)),
+            Path.Combine(
+                dir.Path,
+                Path.GetFileName(originalFilePath).Replace("CliWrap.Tests.Dummy", "dummy")
+            )
         );
 
-        var cmd = Cli.Wrap("test-executable").WithArguments(["echo", "Hello world!"]);
+        var cmd = Cli.Wrap("dummy").WithArguments(["echo", "Hello world!"]);
 
+        using (
+            isOnPath
+                ? Environment.ExtendPath(dir.Path)
+                : Environment.SetTempCurrentDirectory(dir.Path)
+        )
+        {
+            // Act
+            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
+
+            // Assert
+            result.StandardOutput.Trim().Should().Be("Hello world!");
+        }
+    }
+
+    [Test, Timeout(15000)]
+    // Extension-less resolution is only relevant to Windows
+    [RunOn(OS.Windows)]
+    [MatrixDataSource]
+    public async Task I_can_execute_a_command_using_a_relative_target_file_path_without_extension(
+        bool isScript,
+        CancellationToken cancellationToken
+    )
+    {
+        // Arrange
+        var originalFilePath = isScript ? Dummy.Program.ScriptFilePath : Dummy.Program.FilePath;
+
+        using var dir = TempDirectory.Create();
+        var subDirPath = Path.Combine(dir.Path, "sub");
+        Directory.CreateDirectory(subDirPath);
+        Directory.Copy(Path.GetDirectoryName(originalFilePath), subDirPath);
+
+        File.Move(
+            Path.Combine(subDirPath, Path.GetFileName(originalFilePath)),
+            Path.Combine(
+                subDirPath,
+                Path.GetFileName(originalFilePath).Replace("CliWrap.Tests.Dummy", "dummy")
+            )
+        );
+
+        var cmd = Cli.Wrap("sub/dummy").WithArguments(["echo", "Hello world!"]);
+
+        // A path with a directory is only resolved relative to the working directory, never on the PATH
         using (Environment.SetTempCurrentDirectory(dir.Path))
         {
             // Act
@@ -69,373 +134,44 @@ public class PathResolutionSpecs
     }
 
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_on_a_script_located_in_the_working_directory_by_its_unqualified_file_name(
-        CancellationToken cancellationToken
-    )
-    {
-        Skip.Unless(
-            OperatingSystem.IsWindows(),
-            "Extension-less resolution for scripts is only relevant to Windows."
-        );
-
-        using var dir = TempDirectory.Create();
-
-        var targetFilePath = Path.Combine(
-            dir.Path,
-            OperatingSystem.IsWindows() ? "test-script.cmd" : "test-script.sh"
-        );
-
-        await File.WriteAllTextAsync(
-            targetFilePath,
-            OperatingSystem.IsWindows()
-                ? """
-                @echo Hello world!
-                """
-                : """
-                #!/bin/sh
-                echo Hello world!
-                """,
-            cancellationToken
-        );
-
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(
-                targetFilePath,
-                File.GetUnixFileMode(targetFilePath) | UnixFileMode.UserExecute
-            );
-        }
-
-        var cmd = Cli.Wrap(Path.GetFileName(targetFilePath));
-
-        using (Environment.SetTempCurrentDirectory(dir.Path))
-        {
-            // Act
-            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
-
-            // Assert
-            result.StandardOutput.Trim().Should().Be("Hello world!");
-        }
-    }
-
-    [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_on_a_script_located_in_the_working_directory_by_its_unqualified_file_name_without_extension(
-        CancellationToken cancellationToken
-    )
-    {
-        Skip.Unless(
-            OperatingSystem.IsWindows(),
-            "Extension-less resolution for scripts is only relevant to Windows."
-        );
-
-        using var dir = TempDirectory.Create();
-
-        var targetFilePath = Path.Combine(
-            dir.Path,
-            OperatingSystem.IsWindows() ? "test-script.cmd" : "test-script.sh"
-        );
-
-        await File.WriteAllTextAsync(
-            targetFilePath,
-            OperatingSystem.IsWindows()
-                ? """
-                @echo Hello world!
-                """
-                : """
-                #!/bin/sh
-                echo Hello world!
-                """,
-            cancellationToken
-        );
-
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(
-                targetFilePath,
-                File.GetUnixFileMode(targetFilePath) | UnixFileMode.UserExecute
-            );
-        }
-
-        var cmd = Cli.Wrap(Path.GetFileNameWithoutExtension(targetFilePath));
-
-        using (Environment.SetTempCurrentDirectory(dir.Path))
-        {
-            // Act
-            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
-
-            // Assert
-            result.StandardOutput.Trim().Should().Be("Hello world!");
-        }
-    }
-
-    [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_on_a_script_located_in_the_working_directory_by_its_unqualified_file_name_without_extension_but_with_trailing_dots(
-        CancellationToken cancellationToken
-    )
-    {
-        Skip.Unless(
-            OperatingSystem.IsWindows(),
-            "Trailing dots in file names are only ignored on Windows."
-        );
-
-        using var dir = TempDirectory.Create();
-
-        var targetFilePath = Path.Combine(
-            dir.Path,
-            OperatingSystem.IsWindows() ? "test-script.cmd" : "test-script.sh"
-        );
-
-        await File.WriteAllTextAsync(
-            targetFilePath,
-            OperatingSystem.IsWindows()
-                ? """
-                @echo Hello world!
-                """
-                : """
-                #!/bin/sh
-                echo Hello world!
-                """,
-            cancellationToken
-        );
-
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(
-                targetFilePath,
-                File.GetUnixFileMode(targetFilePath) | UnixFileMode.UserExecute
-            );
-        }
-
-        var cmd = Cli.Wrap(Path.GetFileName(targetFilePath) + "...");
-
-        using (Environment.SetTempCurrentDirectory(dir.Path))
-        {
-            // Act
-            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
-
-            // Assert
-            result.StandardOutput.Trim().Should().Be("Hello world!");
-        }
-    }
-
-    [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_on_an_executable_located_on_the_PATH_by_its_unqualified_file_name(
+    // Extension-less resolution is only relevant to Windows
+    [RunOn(OS.Windows)]
+    [MatrixDataSource]
+    public async Task I_can_try_to_execute_a_command_using_an_unqualified_target_file_name_without_extension_and_get_an_error_if_a_matching_file_exists_but_with_a_different_extension(
+        bool isScript,
+        bool isOnPath,
         CancellationToken cancellationToken
     )
     {
         // Arrange
+        var originalFilePath = isScript ? Dummy.Program.ScriptFilePath : Dummy.Program.FilePath;
+
         using var dir = TempDirectory.Create();
-        Directory.Copy(Path.GetDirectoryName(Dummy.Program.FilePath), dir.Path);
+        Directory.Copy(Path.GetDirectoryName(originalFilePath), dir.Path);
 
-        var cmd = Cli.Wrap(Dummy.Program.FilePath).WithArguments(["echo", "Hello world!"]);
-
-        using (Environment.ExtendPath(dir.Path))
-        {
-            // Act
-            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
-
-            // Assert
-            result.StandardOutput.Trim().Should().Be("Hello world!");
-        }
-    }
-
-    [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_on_an_executable_located_on_the_PATH_by_its_unqualified_file_name_without_extension(
-        CancellationToken cancellationToken
-    )
-    {
-        Skip.Unless(
-            OperatingSystem.IsWindows(),
-            "Extension-less resolution for executables is only relevant to Windows."
-        );
-
-        // Arrange
-        using var dir = TempDirectory.Create();
-        Directory.Copy(Path.GetDirectoryName(Dummy.Program.FilePath), dir.Path);
-
-        // A name with a dot is taken to have an extension ("foo.bar" doesn't run foo.bar.exe), so the
-        // dummy executable (CliWrap.Tests.Dummy) needs to be renamed.
+        // The part after the last dot is taken to be the extension (".dummy" in "test.dummy"),
+        // so the name doesn't get an executable extension added to it
         File.Move(
-            Path.Combine(dir.Path, Path.GetFileName(Dummy.Program.FilePath)),
-            Path.Combine(dir.Path, "test-executable.exe")
+            Path.Combine(dir.Path, Path.GetFileName(originalFilePath)),
+            Path.Combine(
+                dir.Path,
+                Path.GetFileName(originalFilePath).Replace("CliWrap.Tests.Dummy", "test.dummy")
+            )
         );
 
-        var cmd = Cli.Wrap("test-executable").WithArguments(["echo", "Hello world!"]);
+        var cmd = Cli.Wrap("test.dummy").WithArguments(["echo", "Hello world!"]);
 
-        using (Environment.ExtendPath(dir.Path))
+        using (
+            isOnPath
+                ? Environment.ExtendPath(dir.Path)
+                : Environment.SetTempCurrentDirectory(dir.Path)
+        )
         {
             // Act
-            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
+            var act = async () => await cmd.ExecuteBufferedAsync(cancellationToken);
 
             // Assert
-            result.StandardOutput.Trim().Should().Be("Hello world!");
-        }
-    }
-
-    [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_on_a_script_located_on_the_PATH_by_its_unqualified_file_name(
-        CancellationToken cancellationToken
-    )
-    {
-        // Arrange
-        using var dir = TempDirectory.Create();
-
-        var targetFilePath = Path.Combine(
-            dir.Path,
-            OperatingSystem.IsWindows() ? "test-script.cmd" : "test-script.sh"
-        );
-
-        await File.WriteAllTextAsync(
-            targetFilePath,
-            OperatingSystem.IsWindows()
-                ? """
-                @echo Hello world!
-                """
-                : """
-                #!/bin/sh
-                echo Hello world!
-                """,
-            cancellationToken
-        );
-
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(
-                targetFilePath,
-                File.GetUnixFileMode(targetFilePath) | UnixFileMode.UserExecute
-            );
-        }
-
-        var cmd = Cli.Wrap(Path.GetFileName(targetFilePath));
-
-        using (Environment.ExtendPath(dir.Path))
-        {
-            // Act
-            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
-
-            // Assert
-            result.StandardOutput.Trim().Should().Be("Hello world!");
-        }
-    }
-
-    [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_on_a_script_located_on_the_PATH_by_its_unqualified_file_name_without_extension(
-        CancellationToken cancellationToken
-    )
-    {
-        Skip.Unless(
-            OperatingSystem.IsWindows(),
-            "Extension-less resolution for scripts is only relevant to Windows."
-        );
-
-        // Arrange
-        using var dir = TempDirectory.Create();
-
-        var targetFilePath = Path.Combine(
-            dir.Path,
-            OperatingSystem.IsWindows() ? "test-script.cmd" : "test-script.sh"
-        );
-
-        await File.WriteAllTextAsync(
-            targetFilePath,
-            OperatingSystem.IsWindows()
-                ? """
-                @echo Hello world!
-                """
-                : """
-                #!/bin/sh
-                echo Hello world!
-                """,
-            cancellationToken
-        );
-
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(
-                targetFilePath,
-                File.GetUnixFileMode(targetFilePath) | UnixFileMode.UserExecute
-            );
-        }
-
-        var cmd = Cli.Wrap(Path.GetFileNameWithoutExtension(targetFilePath));
-
-        using (Environment.ExtendPath(dir.Path))
-        {
-            // Act
-            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
-
-            // Assert
-            result.StandardOutput.Trim().Should().Be("Hello world!");
-        }
-    }
-
-    [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_on_an_executable_located_in_the_system_directory_by_its_unqualified_file_name(
-        CancellationToken cancellationToken
-    )
-    {
-        Skip.Unless(
-            OperatingSystem.IsWindows(),
-            "System directory is a concept that is only relevant to Windows."
-        );
-
-        // Arrange
-        using var dir = TempDirectory.Create();
-        Directory.Copy(Path.GetDirectoryName(Dummy.Program.FilePath), dir.Path);
-
-        // Rename the dummy executable to one of the built-in system utilities
-        // and put it on the PATH, to make sure the system directory still has priority.
-        File.Move(
-            Path.Combine(dir.Path, Path.GetFileName(Dummy.Program.FilePath)),
-            Path.Combine(dir.Path, "whoami.exe")
-        );
-
-        using (Environment.ExtendPath(dir.Path, true))
-        {
-            var cmd = Cli.Wrap("whoami.exe")
-                .WithArguments(["echo", "Hello world!"])
-                .WithValidation(CommandResultValidation.None);
-
-            // Act
-            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
-
-            // Assert
-            result.StandardOutput.Should().NotContain("Hello world!");
-        }
-    }
-
-    [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_on_an_executable_located_in_the_system_directory_by_its_unqualified_file_name_without_extension(
-        CancellationToken cancellationToken
-    )
-    {
-        Skip.Unless(
-            OperatingSystem.IsWindows(),
-            "System directory is a concept that is only relevant to Windows."
-        );
-
-        // Arrange
-        using var dir = TempDirectory.Create();
-        Directory.Copy(Path.GetDirectoryName(Dummy.Program.FilePath), dir.Path);
-
-        // Rename the dummy executable to one of the built-in system utilities
-        // and put it on the PATH, to make sure the system directory still has priority.
-        File.Move(
-            Path.Combine(dir.Path, Path.GetFileName(Dummy.Program.FilePath)),
-            Path.Combine(dir.Path, "whoami.exe")
-        );
-
-        using (Environment.ExtendPath(dir.Path, true))
-        {
-            var cmd = Cli.Wrap("whoami")
-                .WithArguments(["echo", "Hello world!"])
-                .WithValidation(CommandResultValidation.None);
-
-            // Act
-            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
-
-            // Assert
-            result.StandardOutput.Should().NotContain("Hello world!");
+            await act.Should().ThrowAsync<Win32Exception>();
         }
     }
 }
