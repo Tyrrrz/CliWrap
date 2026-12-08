@@ -1,14 +1,12 @@
 using System;
-using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using CliWrap.Builders;
 using CliWrap.Exceptions;
+using CliWrap.Utils;
 using CliWrap.Utils.Extensions;
 using PowerKit.Extensions;
 
@@ -16,314 +14,55 @@ namespace CliWrap;
 
 public partial class Command
 {
-    // System.Diagnostics.Process already resolves the full path by itself, but it naively assumes that the file
-    // is an executable if the extension is omitted. On Windows, BAT and CMD files may also be valid targets.
-    // In practice, it means that Process.Start("foo") will work if it's an EXE file, but will fail if it's a
-    // BAT or CMD file, even if it's on the PATH. If the extension is specified, it will work in both cases.
-    // A script path is also fully qualified because a script is started by cmd.exe, which looks for a
-    // relative path in the working directory of the command and not in the current directory of this process.
+    // On Windows, we resolve the target's fully qualified path ourselves, instead of leaving it to
+    // System.Diagnostics.Process, because:
+    // - It's possible to execute a script (.cmd/.bat) without specifying its extension, which Process doesn't handle.
+    // - Scripts are executed by explicitly passing them to cmd.exe, which requires a full path because
+    // cmd.exe does not inherit the current process's default probe paths.
+    // - We need to know which file is actually going to run to tell whether it's a script.
+    // If the file can't be found, the path is left as is and the process fails to start.
     internal string GetOptimallyQualifiedTargetFilePath()
     {
-        // Currently, we only need this workaround for script files on Windows, so short-circuit
-        // if we are on a different platform.
+        // Full path resolution is only needed on Windows
         if (!OperatingSystem.IsWindows())
-        {
             return TargetFilePath;
-        }
 
-        // System.Diagnostics.Process trims the file name and, if it's in quotes, starts the file inside
-        // them, so the same is done here, or the whitespace and quotes would hide the extension of a script.
+        // System.Diagnostics.Process trims outer spaces in the file path and also up to a single pair of quotes
         var trimmedFilePath = TargetFilePath.Trim();
         var targetFilePath =
-            trimmedFilePath.Length >= 2
-            && trimmedFilePath[0] == '"'
-            && trimmedFilePath[trimmedFilePath.Length - 1] == '"'
-                ? trimmedFilePath.Substring(1, trimmedFilePath.Length - 2)
+            trimmedFilePath.Length >= 2 && trimmedFilePath[0] == '"' && trimmedFilePath[^1] == '"'
+                ? trimmedFilePath[1..^1]
                 : trimmedFilePath;
 
-        // Path.GetFullPath(...) also drops the trailing dots and spaces that Windows ignores in file names,
-        // so "forward.cmd. " comes back as "forward.cmd" and is recognized as a script.
-        if (Path.IsPathFullyQualified(targetFilePath))
-        {
-            return Path.GetFullPath(targetFilePath);
-        }
+        var targetFileHasExtension = !string.IsNullOrWhiteSpace(Path.GetExtension(targetFilePath));
 
-        var hasExtension = !string.IsNullOrWhiteSpace(Path.GetExtension(targetFilePath));
+        var targetFilePathHasDirectorySegments = !string.Equals(
+            Path.GetFileName(targetFilePath),
+            targetFilePath,
+            StringComparison.Ordinal
+        );
 
-        if (hasExtension)
-        {
-            // Leave any other file with an extension to the native search, which also covers
-            // the system directories before PATH, so "whoami.exe" still runs the system one.
-            if (!IsCmdScript(targetFilePath))
-            {
-                return TargetFilePath;
-            }
+        // If the target file path contains directory segments, it is resolved relative to the current directory only
+        var probeDirectoryPaths = targetFilePathHasDirectorySegments
+            ? [Directory.GetCurrentDirectory()]
+            : Environment.GetProbeDirectoryPaths();
 
-            // A path with a directory in it is relative to the current directory, and to nothing else
-            if (
-                !string.Equals(
-                    Path.GetFileName(targetFilePath),
-                    targetFilePath,
-                    StringComparison.Ordinal
-                )
-            )
-            {
-                return Path.GetFullPath(targetFilePath);
-            }
-        }
+        // If the target file path has no extension, try the ones that can be executed
+        var targetFilePathVariants = targetFileHasExtension
+            ? [targetFilePath]
+            : new[] { "exe", "cmd", "bat" }.Select(e => Path.ChangeExtension(targetFilePath, e));
 
-        static IEnumerable<string> GetProbeDirectoryPaths()
-        {
-            // Implementation reference:
-            // https://github.com/dotnet/runtime/blob/9a50493f9f1125fda5e2212b9d6718bc7cdbc5c0/src/libraries/System.Diagnostics.Process/src/System/Diagnostics/Process.Unix.cs#L686-L728
-            // MIT License, .NET Foundation
+        var probeFilePaths =
+            from probeDirectoryPath in probeDirectoryPaths
+            from targetFilePathVariant in targetFilePathVariants
+            select Path.Combine(probeDirectoryPath, targetFilePathVariant);
 
-            // Process directory
-            if (
-                Environment.ProcessPath?.NullIfWhiteSpace() is { } processPath
-                && Path.GetDirectoryName(processPath)?.NullIfWhiteSpace() is { } processDirPath
-            )
-            {
-                yield return processDirPath;
-            }
+        var resolvedFilePath = probeFilePaths.FirstOrDefault(File.Exists);
 
-            // Working directory
-            yield return Directory.GetCurrentDirectory();
-
-            // System directories, which are searched before the PATH on Windows
-            // https://learn.microsoft.com/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw
-            yield return Environment.SystemDirectory;
-            yield return Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-
-            // Directories on the PATH
-            if (Environment.GetEnvironmentVariable("PATH")?.Split(Path.PathSeparator) is { } paths)
-            {
-                foreach (var path in paths)
-                    yield return path;
-            }
-        }
-
-        var resolvedFilePath = (
-            from probeDirPath in GetProbeDirectoryPaths()
-            where Directory.Exists(probeDirPath)
-            select Path.Combine(probeDirPath, targetFilePath) into baseFilePath
-            from filePath in hasExtension
-                ? new[] { baseFilePath }
-                : new[] { "exe", "cmd", "bat" }.Select(e => Path.ChangeExtension(baseFilePath, e))
-            select filePath
-        ).FirstOrDefault(File.Exists);
-
-        // If the file can't be found, leave the path as is and let the process fail to start
-        return resolvedFilePath is not null ? Path.GetFullPath(resolvedFilePath) : TargetFilePath;
-    }
-
-    // On Windows, BAT and CMD files are run by the command shell (cmd.exe), which reads the
-    // command line again with its own syntax: characters like &, |, <, > and ^ act as operators,
-    // and %VAR% is expanded even inside quotes. Escaping for argv alone lets an argument
-    // inject commands, so the arguments are re-escaped for the shell instead.
-    // https://github.com/Tyrrrz/CliWrap/issues/359
-    private static bool IsCmdScript(string filePath)
-    {
-        if (!OperatingSystem.IsWindows())
-            return false;
-
-        // Windows ignores trailing dots and spaces in a file name, so "forward.cmd. " still runs
-        // forward.cmd. The path is normally fully qualified (and so normalized) by now, but the
-        // check doesn't rely on it.
-        var extension = Path.GetExtension(filePath.TrimEnd('.', ' '));
-
-        return string.Equals(extension, ".bat", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(extension, ".cmd", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string GetCmdFilePath() =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe");
-
-    // Runs the script through the shell explicitly, as Rust does, instead of leaving it to
-    // CreateProcess (which runs "cmd.exe /c" with the user's settings):
-    // /e:ON keeps command extensions on, which the %cd:~,% escape relies on;
-    // /v:OFF turns delayed expansion off, so !VAR! is not expanded even if the registry enables it;
-    // /d skips the AutoRun commands set in the registry.
-    private static string GetCmdArgumentsForScript(string scriptFilePath, string arguments)
-    {
-        // The script path goes through the same escaping as the arguments, because cmd.exe
-        // expands %VAR% in it too (a directory can be named "100%PATH%"). It's always quoted,
-        // even when it has no special characters, so that cmd.exe reads it as a single file
-        // path and not, for example, as an @-prefixed command. A Windows file name can't
-        // contain a quote, so the quotes can't be broken out of.
-        var command = new ArgumentsBuilder()
-            .Add(EscapeArgumentForCmd(scriptFilePath, true), false)
-            .Add(SplitCommandLine(arguments).Select(a => EscapeArgumentForCmd(a)), false)
-            .Build();
-
-        // The command after /c is wrapped in one more pair of quotes, which may look redundant.
-        // When the text after /c starts with a quote, cmd.exe decides whether to keep the quotes
-        // as they are or to remove the first and the last quote of the whole line. It only keeps
-        // them if there are exactly two quotes, with whitespace and no special characters
-        // (&<>()@^|) between them, and the text between them is the name of an executable file
-        // (see "cmd /?").
-        // Escaped arguments usually break those conditions, and then, without the extra pair,
-        // cmd.exe would remove the opening quote of the script path and the closing quote of
-        // the last argument. The extra pair makes the stripping always land on itself.
-        // This is why ArgumentsBuilder.Escape(...) can't be used here: it would turn these
-        // quotes into \", but cmd.exe doesn't treat backslash as an escape character.
-        return new ArgumentsBuilder()
-            .Add("/e:ON")
-            .Add("/v:OFF")
-            .Add("/d")
-            .Add("/c")
-            .Add($"\"{command}\"", false)
-            .Build();
-    }
-
-    private static string EscapeArgumentForCmd(string argument, bool forceQuotes = false)
-    {
-        // Implementation reference (the fix for CVE-2024-24576):
-        // https://github.com/rust-lang/rust/blob/1.77.2/library/std/src/sys/pal/windows/args.rs#L280-L345
-        // MIT License, The Rust Project Developers
-
-        static bool NeedsQuotes(string argument)
-        {
-            // An empty argument would vanish, and a trailing backslash would escape a closing
-            // quote the script adds itself (e.g. "%~1").
-            if (argument.Length == 0 || argument[argument.Length - 1] == '\\')
-                return true;
-
-            // Rather than listing every character the shell treats specially, assume that
-            // any ASCII symbol needs quoting unless it's known to be safe.
-            foreach (var c in argument)
-            {
-                if (char.IsControl(c))
-                    return true;
-
-                if (c <= 0x7F && !char.IsLetterOrDigit(c) && "#$*+-./:?@\\_".IndexOf(c) < 0)
-                    return true;
-            }
-
-            return false;
-        }
-
-        var buffer = new StringBuilder();
-
-        var quote = forceQuotes || NeedsQuotes(argument);
-        if (quote)
-            buffer.Append('"');
-
-        // Every character, including each backslash, is appended once at the end of the loop.
-        // So to double a run of N backslashes (needed only right before a quote, where the C
-        // runtime reads 2N backslashes as N literal ones), it's enough to add N more.
-        var backslashCount = 0;
-        foreach (var c in argument)
-        {
-            if (c == '\\')
-            {
-                backslashCount++;
-            }
-            else
-            {
-                if (c == '"')
-                {
-                    // Double the backslashes before an inner quote (N already appended + N here),
-                    // then double the quote: the shell has no escape character inside quotes,
-                    // but a doubled quote keeps it inside the quoted section and still reads
-                    // as one quote in argv.
-                    buffer.Append('\\', backslashCount).Append('"');
-                }
-                else if (c is '%' or '\r')
-                {
-                    // %cd:~,% expands to an empty substring of the current directory,
-                    // which keeps the shell from expanding a %VAR% that follows.
-                    buffer.Append("%%cd:~,");
-                }
-
-                backslashCount = 0;
-            }
-
-            buffer.Append(c);
-        }
-
-        // Same before the closing quote: the trailing backslashes are already appended once
-        if (quote)
-            buffer.Append('\\', backslashCount).Append('"');
-
-        return buffer.ToString();
-    }
-
-    // Splits a command line into arguments the way the C runtime does (and the way
-    // ArgumentsBuilder.Escape(...) expects them to be read back).
-    // https://learn.microsoft.com/cpp/c-language/parsing-c-command-line-arguments
-    private static IEnumerable<string> SplitCommandLine(string commandLine)
-    {
-        var buffer = new StringBuilder();
-        var inArgument = false;
-        var inQuotes = false;
-
-        for (var i = 0; i < commandLine.Length; i++)
-        {
-            var c = commandLine[i];
-
-            if (c == '\\')
-            {
-                var backslashCount = 1;
-                while (i + 1 < commandLine.Length && commandLine[i + 1] == '\\')
-                {
-                    backslashCount++;
-                    i++;
-                }
-
-                inArgument = true;
-
-                if (i + 1 < commandLine.Length && commandLine[i + 1] == '"')
-                {
-                    // 2n backslashes and a quote: n backslashes, and the quote is a delimiter.
-                    // 2n+1 backslashes and a quote: n backslashes and a literal quote.
-                    buffer.Append('\\', backslashCount / 2);
-                    if (backslashCount % 2 == 1)
-                    {
-                        buffer.Append('"');
-                        i++;
-                    }
-                }
-                else
-                {
-                    buffer.Append('\\', backslashCount);
-                }
-            }
-            else if (c == '"')
-            {
-                inArgument = true;
-
-                // A doubled quote inside a quoted section is a literal quote.
-                if (inQuotes && i + 1 < commandLine.Length && commandLine[i + 1] == '"')
-                {
-                    buffer.Append('"');
-                    i++;
-                }
-                else
-                {
-                    inQuotes = !inQuotes;
-                }
-            }
-            // Only space and tab separate arguments for the C runtime: other whitespace,
-            // like a non-breaking space, stays part of the argument.
-            else if (c is ' ' or '\t' && !inQuotes)
-            {
-                if (inArgument)
-                {
-                    yield return buffer.ToString();
-                    buffer.Clear();
-                    inArgument = false;
-                }
-            }
-            else
-            {
-                inArgument = true;
-                buffer.Append(c);
-            }
-        }
-
-        if (inArgument)
-            yield return buffer.ToString();
+        // If nothing is found, return the normalized path as-is, so the process fails to start with a clear error
+        return !string.IsNullOrWhiteSpace(resolvedFilePath)
+            ? Path.GetFullPath(resolvedFilePath)
+            : targetFilePath;
     }
 
     private async Task PipeStandardInputAsync(
@@ -658,14 +397,11 @@ public partial class Command
     )
     {
         var targetFilePath = GetOptimallyQualifiedTargetFilePath();
-        var isCmdScript = IsCmdScript(targetFilePath);
 
         var processStartInfo = new ProcessStartInfo
         {
-            FileName = isCmdScript ? GetCmdFilePath() : targetFilePath,
-            Arguments = isCmdScript
-                ? GetCmdArgumentsForScript(targetFilePath, Arguments)
-                : Arguments,
+            FileName = targetFilePath,
+            Arguments = Arguments,
             WorkingDirectory = WorkingDirPath,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
@@ -678,6 +414,18 @@ public partial class Command
             // https://github.com/Tyrrrz/CliWrap/issues/47
             CreateNoWindow = true,
         };
+
+        // On Windows, BAT and CMD files are run by the command shell (cmd.exe), which reads the
+        // command line again with its own syntax: characters like &, |, <, > and ^ act as operators,
+        // and %VAR% is expanded even inside quotes. Escaping for argv alone lets an argument
+        // inject commands, so the arguments are re-escaped for the shell instead.
+        // https://github.com/Tyrrrz/CliWrap/issues/359
+        if (OperatingSystem.IsWindows() && WindowsCmd.IsScriptFilePath(targetFilePath))
+        {
+            // System.Diagnostics.Process calls cmd.exe anyway, but make this explicit
+            processStartInfo.FileName = WindowsCmd.FilePath;
+            processStartInfo.Arguments = WindowsCmd.FormatArguments(targetFilePath, Arguments);
+        }
 
         // Set credentials
         try

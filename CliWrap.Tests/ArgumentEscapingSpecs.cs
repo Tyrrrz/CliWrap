@@ -178,4 +178,45 @@ public class ArgumentEscapingSpecs
             .Should()
             .ConsistOfLines(["foo", "bar"]);
     }
+
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_on_a_script_with_trailing_dots_in_its_file_path_and_the_arguments_are_passed_through_verbatim(
+        CancellationToken cancellationToken
+    )
+    {
+        Skip.Unless(
+            OperatingSystem.IsWindows(),
+            "Windows ignores trailing dots in file names, which only matters for scripts run by cmd.exe."
+        );
+
+        // Arrange
+        string[] arguments = ["a & echo INJECTED", "%PATH%"];
+
+        // Windows scripts can't easily emit line breaks, so it forwards to the dummy program with this separator
+        const string WindowsScriptLineSeparator = "#!#!#";
+
+        using var dir = TempDirectory.Create();
+
+        var scriptFilePath = Path.Combine(dir.Path, "test-script.cmd");
+
+        await File.WriteAllTextAsync(
+            scriptFilePath,
+            $"""
+            @"{Dummy.Program.FilePath}" echo %* --separator {WindowsScriptLineSeparator}
+            """,
+            cancellationToken
+        );
+
+        // Windows still runs test-script.cmd, but a naive extension check wouldn't see it as a script
+        var cmd = Cli.Wrap(scriptFilePath + ". ").WithArguments(arguments);
+
+        // Act
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
+
+        // Assert
+        result
+            .StandardOutput.Replace(WindowsScriptLineSeparator, Environment.NewLine)
+            .Should()
+            .ConsistOfLines(arguments);
+    }
 }
