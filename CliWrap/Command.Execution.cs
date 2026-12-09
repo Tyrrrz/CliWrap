@@ -172,10 +172,12 @@ public partial class Command
         using var _ = process;
 
         // Used to trigger forceful cancellation also if an exception is thrown within this method,
-        // for example by the consumer-provided pipes. This ensures that the underlying process
-        // never outlives the execution of this method, which is one of CliWrap's guarantees.
+        // for example by the consumer-provided pipes, or if the current process is shutting down.
+        // This ensures that the underlying process never outlives the execution of this method
+        // or the current process, which are both among CliWrap's guarantees.
         using var forcefulCancellationOrPanicCts = CancellationTokenSource.CreateLinkedTokenSource(
-            forcefulCancellationToken
+            forcefulCancellationToken,
+            ShutdownSignal.Token
         );
 
         // Used to trigger cancellation of the stdin pipe also when the process exits. The process may
@@ -441,6 +443,13 @@ public partial class Command
             processStartInfo.FileName = WindowsCmd.FilePath;
             processStartInfo.Arguments = WindowsCmd.FormatArguments(targetFilePath, Arguments);
         }
+
+#if NET11_0_OR_GREATER
+        // Make sure the process doesn't outlive the current one, even if it's killed forcefully or crashes.
+        // On other targets and platforms, we rely on the managed shutdown signal instead (see ShutdownSignal).
+        if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsAndroid())
+            processStartInfo.KillOnParentExit = true;
+#endif
 
         // Set credentials
         try
