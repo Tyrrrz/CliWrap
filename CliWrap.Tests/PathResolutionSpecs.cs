@@ -72,9 +72,8 @@ public class PathResolutionSpecs
             kind,
             out _,
             out var dummyFileName,
-            null,
-            isOnPath,
-            !isOnPath
+            isOnPath: isOnPath,
+            isWorkingDirectory: !isOnPath
         );
 
         var cmd = Cli.Wrap(dummyFileName).WithArguments(["echo", "Hello world!"]);
@@ -101,9 +100,8 @@ public class PathResolutionSpecs
             kind,
             out _,
             out _,
-            null,
-            isOnPath,
-            !isOnPath
+            isOnPath: isOnPath,
+            isWorkingDirectory: !isOnPath
         );
 
         var cmd = Cli.Wrap("dummy").WithArguments(["echo", "Hello world!"]);
@@ -130,7 +128,12 @@ public class PathResolutionSpecs
         // npm (shell script) for other systems, both in the same installation/package.
 
         // Arrange
-        using var scope = CreateTempDirectoryWithDummy(kind, out var dirPath, out _, null, true);
+        using var scope = CreateTempDirectoryWithDummy(
+            kind,
+            out var dirPath,
+            out _,
+            isWorkingDirectory: true
+        );
 
         await File.WriteAllTextAsync(
             Path.Combine(dirPath, "dummy"),
@@ -160,7 +163,7 @@ public class PathResolutionSpecs
             out _,
             out var dummyFileName,
             "sub",
-            true
+            isWorkingDirectory: true
         );
 
         var cmd = Cli.Wrap("sub/" + dummyFileName).WithArguments(["echo", "Hello world!"]);
@@ -182,7 +185,13 @@ public class PathResolutionSpecs
     )
     {
         // Arrange
-        using var scope = CreateTempDirectoryWithDummy(kind, out _, out _, "sub", true);
+        using var scope = CreateTempDirectoryWithDummy(
+            kind,
+            out _,
+            out _,
+            "sub",
+            isWorkingDirectory: true
+        );
 
         var cmd = Cli.Wrap("sub/dummy").WithArguments(["echo", "Hello world!"]);
 
