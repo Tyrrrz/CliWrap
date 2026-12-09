@@ -207,7 +207,7 @@ public class ExecutionSpecs
 
         using var dir = TempDirectory.Create();
 
-        var targetDirPath = Path.Combine(dir.Path, "100% secret R&D (boring) files");
+        var targetDirPath = Path.Combine(dir.Path, "100%PATH% secret R&D (boring) files");
         Directory.Copy(Path.GetDirectoryName(originalFilePath), targetDirPath);
 
         var cmd = Cli.Wrap(Path.Combine(targetDirPath, Path.GetFileName(originalFilePath)))
