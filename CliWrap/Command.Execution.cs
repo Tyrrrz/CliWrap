@@ -31,16 +31,12 @@ public partial class Command
         if (!OperatingSystem.IsWindows())
             return TargetFilePath;
 
-        // System.Diagnostics.Process trims outer spaces in the file path and also up to a single pair of quotes
-        var trimmedFilePath = TargetFilePath.Trim();
-        var unquotedFilePath =
-            trimmedFilePath.Length >= 2 && trimmedFilePath[0] == '"' && trimmedFilePath[^1] == '"'
-                ? trimmedFilePath[1..^1]
-                : trimmedFilePath;
-
-        // Windows ignores trailing dots and spaces in a file name, so "foo.cmd." runs foo.cmd
-        var targetFilePath = unquotedFilePath.TrimEnd('.', ' ').NullIfWhiteSpace()
-            ?? unquotedFilePath;
+        var targetFilePath = TargetFilePath
+            // System.Diagnostics.Process trims outer spaces in the file path and also up to a single pair of quotes
+            .Trim()
+            .Unquote()
+            // Windows ignores trailing dots and spaces in a file name, so "foo.cmd." runs foo.cmd
+            .TrimEnd('.', ' ');
 
         var targetFileHasExtension = !string.IsNullOrWhiteSpace(Path.GetExtension(targetFilePath));
 
@@ -71,9 +67,9 @@ public partial class Command
         var resolvedFilePath = probeFilePaths.FirstOrDefault(File.Exists);
 
         // If nothing is found, return the normalized path as-is, so the process fails to start with a clear error
-        return !string.IsNullOrWhiteSpace(resolvedFilePath)
-            ? Path.GetFullPath(resolvedFilePath)
-            : targetFilePath;
+        return Path.GetFullPath(
+            !string.IsNullOrWhiteSpace(resolvedFilePath) ? resolvedFilePath : targetFilePath
+        );
     }
 
     private async Task PipeStandardInputAsync(

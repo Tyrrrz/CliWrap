@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using PowerKit.Extensions;
 
 namespace CliWrap.Utils.Extensions;
@@ -9,6 +10,44 @@ internal static class EnvironmentExtensions
 {
     extension(Environment)
     {
+        private static IEnumerable<string> GetPaths()
+        {
+            if (!(Environment.GetEnvironmentVariable("PATH") is { } pathVariable))
+                yield break;
+
+            if (!OperatingSystem.IsWindows())
+            {
+                foreach (var path in pathVariable.Split(Path.PathSeparator))
+                    yield return path;
+
+                yield break;
+            }
+
+            // On Windows, PATH entries may be quoted anywhere, and separators inside quotes don't split the entry:
+            // "C:\Program Files;x";C:\foo -> [C:\Program Files;x, C:\foo]
+            var buffer = new StringBuilder();
+            var inQuotes = false;
+
+            foreach (var ch in pathVariable)
+            {
+                if (ch == '"')
+                {
+                    inQuotes = !inQuotes;
+                }
+                else if (ch == Path.PathSeparator && !inQuotes)
+                {
+                    yield return buffer.ToString();
+                    buffer.Clear();
+                }
+                else
+                {
+                    buffer.Append(ch);
+                }
+            }
+
+            yield return buffer.ToString();
+        }
+
         public static IEnumerable<string> GetProbeDirectoryPaths()
         {
             // Process directory
@@ -33,15 +72,12 @@ internal static class EnvironmentExtensions
             }
 
             // Directories on the PATH
-            if (Environment.GetEnvironmentVariable("PATH")?.Split(Path.PathSeparator) is { } paths)
+            foreach (var path in GetPaths())
             {
-                foreach (var path in paths)
-                {
-                    if (string.IsNullOrWhiteSpace(path))
-                        continue;
+                if (string.IsNullOrWhiteSpace(path))
+                    continue;
 
-                    yield return path;
-                }
+                yield return path;
             }
         }
     }
