@@ -16,6 +16,29 @@ namespace CliWrap.Tests;
 [NotInParallel]
 public class PathResolutionSpecs
 {
+    // Copies the dummy (or its script) into a new temporary directory (or its subdirectory), under the name "dummy"
+    // (with the same extension), so that it can't be found next to the test process by accident.
+    private static TempDirectory CreateTempDirectoryWithDummy(
+        bool isScript,
+        out string dummyFileName,
+        string? subDirName = null
+    )
+    {
+        var originalFilePath = isScript ? Dummy.Program.ScriptFilePath : Dummy.Program.FilePath;
+
+        var dir = TempDirectory.Create();
+        var targetDirPath = subDirName is not null ? Path.Combine(dir.Path, subDirName) : dir.Path;
+        Directory.Copy(Path.GetDirectoryName(originalFilePath), targetDirPath);
+
+        dummyFileName = Path.GetFileName(originalFilePath).Replace("CliWrap.Tests.Dummy", "dummy");
+        File.Move(
+            Path.Combine(targetDirPath, Path.GetFileName(originalFilePath)),
+            Path.Combine(targetDirPath, dummyFileName)
+        );
+
+        return dir;
+    }
+
     [Test, Timeout(15000)]
     [MatrixDataSource]
     public async Task I_can_execute_a_command_using_an_unqualified_target_file_name(
@@ -25,19 +48,9 @@ public class PathResolutionSpecs
     )
     {
         // Arrange
-        var originalFilePath = isScript ? Dummy.Program.ScriptFilePath : Dummy.Program.FilePath;
+        using var dir = CreateTempDirectoryWithDummy(isScript, out var dummyFileName);
 
-        using var dir = TempDirectory.Create();
-        Directory.Copy(Path.GetDirectoryName(originalFilePath), dir.Path);
-
-        // Renamed so that it can't be found next to the test process
-        var fileName = Path.GetFileName(originalFilePath).Replace("CliWrap.Tests.Dummy", "dummy");
-        File.Move(
-            Path.Combine(dir.Path, Path.GetFileName(originalFilePath)),
-            Path.Combine(dir.Path, fileName)
-        );
-
-        var cmd = Cli.Wrap(fileName).WithArguments(["echo", "Hello world!"]);
+        var cmd = Cli.Wrap(dummyFileName).WithArguments(["echo", "Hello world!"]);
 
         using (
             isOnPath
@@ -64,19 +77,7 @@ public class PathResolutionSpecs
     )
     {
         // Arrange
-        var originalFilePath = isScript ? Dummy.Program.ScriptFilePath : Dummy.Program.FilePath;
-
-        using var dir = TempDirectory.Create();
-        Directory.Copy(Path.GetDirectoryName(originalFilePath), dir.Path);
-
-        // Renamed so that it can't be found next to the test process
-        File.Move(
-            Path.Combine(dir.Path, Path.GetFileName(originalFilePath)),
-            Path.Combine(
-                dir.Path,
-                Path.GetFileName(originalFilePath).Replace("CliWrap.Tests.Dummy", "dummy")
-            )
-        );
+        using var dir = CreateTempDirectoryWithDummy(isScript, out _);
 
         var cmd = Cli.Wrap("dummy").WithArguments(["echo", "Hello world!"]);
 
@@ -104,19 +105,7 @@ public class PathResolutionSpecs
     )
     {
         // Arrange (this is how NPM ships its CLI: a shell script, next to a CMD script with the same name)
-        var originalFilePath = isScript ? Dummy.Program.ScriptFilePath : Dummy.Program.FilePath;
-
-        using var dir = TempDirectory.Create();
-        Directory.Copy(Path.GetDirectoryName(originalFilePath), dir.Path);
-
-        // Renamed so that it can't be found next to the test process
-        File.Move(
-            Path.Combine(dir.Path, Path.GetFileName(originalFilePath)),
-            Path.Combine(
-                dir.Path,
-                Path.GetFileName(originalFilePath).Replace("CliWrap.Tests.Dummy", "dummy")
-            )
-        );
+        using var dir = CreateTempDirectoryWithDummy(isScript, out _);
 
         await File.WriteAllTextAsync(
             Path.Combine(dir.Path, "dummy"),
@@ -144,13 +133,9 @@ public class PathResolutionSpecs
     )
     {
         // Arrange
-        var originalFilePath = isScript ? Dummy.Program.ScriptFilePath : Dummy.Program.FilePath;
+        using var dir = CreateTempDirectoryWithDummy(isScript, out var dummyFileName, "sub");
 
-        using var dir = TempDirectory.Create();
-        Directory.Copy(Path.GetDirectoryName(originalFilePath), Path.Combine(dir.Path, "sub"));
-
-        var cmd = Cli.Wrap("sub/" + Path.GetFileName(originalFilePath))
-            .WithArguments(["echo", "Hello world!"]);
+        var cmd = Cli.Wrap("sub/" + dummyFileName).WithArguments(["echo", "Hello world!"]);
 
         using (Environment.SetTempCurrentDirectory(dir.Path))
         {
@@ -172,13 +157,9 @@ public class PathResolutionSpecs
     )
     {
         // Arrange
-        var originalFilePath = isScript ? Dummy.Program.ScriptFilePath : Dummy.Program.FilePath;
+        using var dir = CreateTempDirectoryWithDummy(isScript, out _, "sub");
 
-        using var dir = TempDirectory.Create();
-        Directory.Copy(Path.GetDirectoryName(originalFilePath), Path.Combine(dir.Path, "sub"));
-
-        var cmd = Cli.Wrap("sub/" + Path.GetFileNameWithoutExtension(originalFilePath))
-            .WithArguments(["echo", "Hello world!"]);
+        var cmd = Cli.Wrap("sub/dummy").WithArguments(["echo", "Hello world!"]);
 
         using (Environment.SetTempCurrentDirectory(dir.Path))
         {
@@ -198,14 +179,10 @@ public class PathResolutionSpecs
     )
     {
         // Arrange
-        var originalFilePath = isScript ? Dummy.Program.ScriptFilePath : Dummy.Program.FilePath;
+        const string SubDirName = "100%PATH% secret R&D (boring) files";
+        using var dir = CreateTempDirectoryWithDummy(isScript, out var dummyFileName, SubDirName);
 
-        using var dir = TempDirectory.Create();
-
-        var targetDirPath = Path.Combine(dir.Path, "100%PATH% secret R&D (boring) files");
-        Directory.Copy(Path.GetDirectoryName(originalFilePath), targetDirPath);
-
-        var cmd = Cli.Wrap(Path.Combine(targetDirPath, Path.GetFileName(originalFilePath)))
+        var cmd = Cli.Wrap(Path.Combine(dir.Path, SubDirName, dummyFileName))
             .WithArguments(["echo", "Hello world!"]);
 
         // Act
@@ -213,6 +190,37 @@ public class PathResolutionSpecs
 
         // Assert
         result.StandardOutput.Trim().Should().Be("Hello world!");
+    }
+
+    [Test, Timeout(15000)]
+    // Only Windows ignores the quotes and the spaces around the file path
+    [RunOn(OS.Windows)]
+    [MatrixDataSource]
+    public async Task I_can_execute_a_command_using_a_target_file_path_that_is_surrounded_by_quotes_and_spaces(
+        bool isScript,
+        bool isFullyQualified,
+        CancellationToken cancellationToken
+    )
+    {
+        // Arrange
+        using var dir = CreateTempDirectoryWithDummy(isScript, out var dummyFileName);
+
+        var targetFilePath = isFullyQualified
+            ? Path.Combine(dir.Path, dummyFileName)
+            : dummyFileName;
+
+        // %PATH% is only passed through verbatim if a script is recognized as such and its arguments
+        // are escaped for cmd.exe, even though the target is not a plain file path
+        var cmd = Cli.Wrap($" \"{targetFilePath}\" ").WithArguments(["echo", "%PATH%"]);
+
+        using (Environment.SetTempCurrentDirectory(dir.Path))
+        {
+            // Act
+            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
+
+            // Assert
+            result.StandardOutput.Trim().Should().Be("%PATH%");
+        }
     }
 
     [Test]

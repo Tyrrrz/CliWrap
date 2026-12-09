@@ -17,55 +17,67 @@ public partial class Command
     // Unlike ShellExecute, CreateProcess (which Process.Start uses) does not resolve scripts (.cmd/.bat) by their
     // extension-less file names. This is an issue because programs like NPM provide their CLI on Windows via script
     // files and not regular executable files (.exe). To support these scenarios, we perform our own path resolution
-    // that takes a subset of PATHEXT into account.
+    // that takes PATHEXT into account.
     internal string GetOptimallyQualifiedTargetFilePath()
     {
         // Full path resolution is only required for Windows
         if (!OperatingSystem.IsWindows())
             return TargetFilePath;
 
-        // A fully qualified path needs no extra resolution
-        if (Path.IsPathFullyQualified(TargetFilePath))
-            return TargetFilePath;
+        // System.Diagnostics.Process ignores the spaces and the quotes around the file path, so we do the same.
+        // This is also required to correctly recognize scripts, which get special treatment later.
+        var targetFilePath = TargetFilePath.Trim('"', ' ');
 
-        // We don't rely on the actual PATHEXT because other extensions (.vbs, .js, etc.) require ShellExecute to actually run
-        var executableExtensions = new[] { ".exe", ".bat", ".cmd" };
+        // Fully qualified paths need no extra resolution
+        if (Path.IsPathFullyQualified(targetFilePath))
+            return targetFilePath;
+
+        // We only append these extensions, even though PATHEXT may list others (.vbs, .js, etc.),
+        // because those require ShellExecute to actually run.
+        var candidateExtensions = new[] { ".exe", ".bat", ".cmd" };
+
+        // File names that already end with one of the extensions that are considered executable are not transformed,
+        // i.e., "tool.com" is never resolved to "tool.com.exe", even if we cannot actually run the former.
+        var targetFileHasExecutableExtension = candidateExtensions
+            .Concat(Environment.GetPathExtensions())
+            .Any(e =>
+                string.Equals(
+                    e,
+                    Path.GetExtension(targetFilePath),
+                    StringComparison.OrdinalIgnoreCase
+                )
+            );
+
+        var targetFilePathVariants = targetFileHasExecutableExtension
+            ? [targetFilePath]
+            : candidateExtensions
+                // Don't use Path.ChangeExtension(...) because the filename may have a dot in its name,
+                // even if it doesn't translate into a valid extension.
+                .Select(e => targetFilePath + e)
+                // Try the extension-less form too, but last (same behavior as Windows).
+                // For example, NPM provides npm.cmd and npm (extension-less shell script) in one package,
+                // so it's important we match on npm.cmd first if it exists.
+                .Append(targetFilePath);
 
         var probeDirectoryPaths =
-            TargetFilePath.Contains(Path.DirectorySeparatorChar)
-            || TargetFilePath.Contains(Path.AltDirectorySeparatorChar)
-                // If the file path contains directory segments (i.e., is a relative path), we only resolve against the current
-                // working directory.
+            targetFilePath.Contains(Path.DirectorySeparatorChar)
+            || targetFilePath.Contains(Path.AltDirectorySeparatorChar)
+                // If the file path contains directory segments (i.e., it is a relative path), we only resolve against
+                // the current working directory only.
                 ? [Directory.GetCurrentDirectory()]
                 // Otherwise, we resolve against the standard probe directories
                 : Environment.GetProbeDirectoryPaths();
 
         var resolvedFilePath = (
             from probeDirectoryPath in probeDirectoryPaths
-            // Check with the provided file path and with each executable extension appended
-            from targetFilePathVariant in executableExtensions.Any(e =>
-                string.Equals(
-                    e,
-                    Path.GetExtension(TargetFilePath),
-                    StringComparison.OrdinalIgnoreCase
-                )
-            )
-                // If the provided file path already has an executable extension, check that extension only
-                ? [TargetFilePath]
-                // Otherwise, append each executable extension to the target file path and try each variant
-                : executableExtensions
-                    .Select(e => TargetFilePath + e)
-                    // Try the extension-less form too, but last (same behavior as Windows).
-                    // NPM provides npm.cmd and npm (extension-less shell script) in one package,
-                    // so it's important we match on npm.cmd first if it exists.
-                    .Append(TargetFilePath)
+            from targetFilePathVariant in targetFilePathVariants
             select Path.Combine(probeDirectoryPath, targetFilePathVariant)
         ).FirstOrDefault(File.Exists);
 
         return !string.IsNullOrWhiteSpace(resolvedFilePath)
             ? resolvedFilePath
             // If nothing is found, the name is passed on as is, so the process fails to start with a clear error
-            : TargetFilePath;
+            : targetFilePath;
     }
 
     private async Task PipeStandardInputAsync(

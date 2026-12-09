@@ -10,6 +10,19 @@ internal static class EnvironmentExtensions
 {
     extension(Environment)
     {
+        public static IEnumerable<string> GetPathExtensions()
+        {
+            var pathExt = Environment.GetEnvironmentVariable("PATHEXT")?.NullIfWhiteSpace()
+                // Default value on Windows, used if PATHEXT is not set
+                ?? ".COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC";
+
+            foreach (var extension in pathExt.Split(';'))
+            {
+                if (!string.IsNullOrWhiteSpace(extension))
+                    yield return extension.Trim();
+            }
+        }
+
         public static IEnumerable<string> GetGlobalSearchDirectoryPaths()
         {
             if (!(Environment.GetEnvironmentVariable("PATH") is { } pathVariable))

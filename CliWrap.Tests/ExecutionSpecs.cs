@@ -3,8 +3,6 @@ using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
-using CliWrap.Buffered;
-using PowerKit;
 using PowerKit.Extensions;
 
 namespace CliWrap.Tests;
