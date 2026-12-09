@@ -36,7 +36,7 @@ public class PipingSpecs
     }
 
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdin_from_a_anonymous_source(
+    public async Task I_can_execute_a_command_and_pipe_the_stdin_from_an_anonymous_source(
         CancellationToken cancellationToken
     )
     {
@@ -247,7 +247,7 @@ public class PipingSpecs
     }
 
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_a_anonymous_target(
+    public async Task I_can_execute_a_command_and_pipe_the_stdout_into_an_anonymous_target(
         CancellationToken cancellationToken
     )
     {

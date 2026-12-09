@@ -86,7 +86,7 @@ public class CredentialsSpecs
     [Arguments(null, null, true)]
     // Starting a process with custom credentials is fully supported on Windows
     [ExcludeOn(OS.Windows)]
-    public async Task I_can_try_to_execute_a_command_as_a_specified_user_and_get_an_error_if_the_operating_system_does_not_support_it(
+    public async Task I_can_try_to_execute_a_command_as_the_specified_user_and_get_an_error_if_the_operating_system_does_not_support_it(
         string? domain,
         string? password,
         bool loadUserProfile,

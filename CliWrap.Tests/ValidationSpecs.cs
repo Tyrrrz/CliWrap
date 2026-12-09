@@ -46,7 +46,7 @@ public class ValidationSpecs
     }
 
     [Test, Timeout(15000)]
-    public async Task I_can_try_to_execute_a_command_with_capturing_and_get_a_detailed_error_if_it_returns_a_non_zero_exit_code(
+    public async Task I_can_try_to_execute_a_command_with_capturing_and_get_an_error_containing_stderr_if_it_returns_a_non_zero_exit_code(
         CancellationToken cancellationToken
     )
     {
