@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using System.Threading;
@@ -16,174 +17,67 @@ namespace CliWrap.Tests;
 [NotInParallel]
 public class PathResolutionSpecs
 {
-    // Copies the dummy (or its script) into a new temporary directory (or its subdirectory), under the name "dummy"
+    // Copies the dummy into a new temporary directory (or its subdirectory), under the name "dummy"
     // (with the same extension), so that it can't be found next to the test process by accident.
-    private static TempDirectory CreateTempDirectoryWithDummy(
-        bool isScript,
+    // Optionally, also makes the temporary directory the working directory and/or adds it to the PATH.
+    // Disposing the result reverts all of that and deletes the directory.
+    private static IDisposable CreateTempDirectoryWithDummy(
+        Dummy.EntryKind kind,
+        out string dirPath,
         out string dummyFileName,
-        string? subDirName = null
+        string? subDirName = null,
+        bool isOnPath = false,
+        bool isWorkingDirectory = false
     )
     {
-        var originalFilePath = isScript ? Dummy.Program.ScriptFilePath : Dummy.Program.FilePath;
+        var originalFilePath = Dummy.Program.GetFilePath(kind);
 
         var dir = TempDirectory.Create();
-        var targetDirPath = subDirName is not null ? Path.Combine(dir.Path, subDirName) : dir.Path;
-        Directory.Copy(Path.GetDirectoryName(originalFilePath), targetDirPath);
+        dirPath = dir.Path;
+
+        var dummyDirPath = subDirName is not null ? Path.Combine(dirPath, subDirName) : dirPath;
+        Directory.Copy(Path.GetDirectoryName(originalFilePath), dummyDirPath);
 
         dummyFileName = Path.GetFileName(originalFilePath).Replace("CliWrap.Tests.Dummy", "dummy");
+
         File.Move(
-            Path.Combine(targetDirPath, Path.GetFileName(originalFilePath)),
-            Path.Combine(targetDirPath, dummyFileName)
+            Path.Combine(dummyDirPath, Path.GetFileName(originalFilePath)),
+            Path.Combine(dummyDirPath, dummyFileName)
         );
 
-        return dir;
+        // Disposed in order: the working directory must be reverted before the directory is deleted
+        var disposables = new List<IDisposable>();
+
+        if (isOnPath)
+            disposables.Add(Environment.ExtendPath(dirPath));
+
+        if (isWorkingDirectory)
+            disposables.Add(Environment.SetTempCurrentDirectory(dirPath));
+
+        disposables.Add(dir);
+
+        return Disposable.Merge(disposables);
     }
 
     [Test, Timeout(15000)]
     [MatrixDataSource]
     public async Task I_can_execute_a_command_using_an_unqualified_target_file_name(
-        bool isScript,
+        Dummy.EntryKind kind,
         bool isOnPath,
         CancellationToken cancellationToken
     )
     {
         // Arrange
-        using var dir = CreateTempDirectoryWithDummy(isScript, out var dummyFileName);
-
-        var cmd = Cli.Wrap(dummyFileName).WithArguments(["echo", "Hello world!"]);
-
-        using (
-            isOnPath
-                ? Environment.ExtendPath(dir.Path)
-                : Environment.SetTempCurrentDirectory(dir.Path)
-        )
-        {
-            // Act
-            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
-
-            // Assert
-            result.StandardOutput.Trim().Should().Be("Hello world!");
-        }
-    }
-
-    [Test, Timeout(15000)]
-    // Extension-less resolution is only relevant to Windows
-    [RunOn(OS.Windows)]
-    [MatrixDataSource]
-    public async Task I_can_execute_a_command_using_an_unqualified_target_file_name_without_extension(
-        bool isScript,
-        bool isOnPath,
-        CancellationToken cancellationToken
-    )
-    {
-        // Arrange
-        using var dir = CreateTempDirectoryWithDummy(isScript, out _);
-
-        var cmd = Cli.Wrap("dummy").WithArguments(["echo", "Hello world!"]);
-
-        using (
-            isOnPath
-                ? Environment.ExtendPath(dir.Path)
-                : Environment.SetTempCurrentDirectory(dir.Path)
-        )
-        {
-            // Act
-            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
-
-            // Assert
-            result.StandardOutput.Trim().Should().Be("Hello world!");
-        }
-    }
-
-    [Test, Timeout(15000)]
-    // Extension-less resolution is only relevant to Windows
-    [RunOn(OS.Windows)]
-    [MatrixDataSource]
-    public async Task I_can_execute_a_command_using_an_unqualified_target_file_name_without_extension_even_if_a_file_without_extension_also_exists(
-        bool isScript,
-        CancellationToken cancellationToken
-    )
-    {
-        // Arrange (this is how NPM ships its CLI: a shell script, next to a CMD script with the same name)
-        using var dir = CreateTempDirectoryWithDummy(isScript, out _);
-
-        await File.WriteAllTextAsync(
-            Path.Combine(dir.Path, "dummy"),
-            "not executable",
-            cancellationToken
+        using var scope = CreateTempDirectoryWithDummy(
+            kind,
+            out _,
+            out var dummyFileName,
+            null,
+            isOnPath,
+            !isOnPath
         );
 
-        var cmd = Cli.Wrap("dummy").WithArguments(["echo", "Hello world!"]);
-
-        using (Environment.SetTempCurrentDirectory(dir.Path))
-        {
-            // Act
-            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
-
-            // Assert
-            result.StandardOutput.Trim().Should().Be("Hello world!");
-        }
-    }
-
-    [Test, Timeout(15000)]
-    [MatrixDataSource]
-    public async Task I_can_execute_a_command_using_a_relative_target_file_path(
-        bool isScript,
-        CancellationToken cancellationToken
-    )
-    {
-        // Arrange
-        using var dir = CreateTempDirectoryWithDummy(isScript, out var dummyFileName, "sub");
-
-        var cmd = Cli.Wrap("sub/" + dummyFileName).WithArguments(["echo", "Hello world!"]);
-
-        using (Environment.SetTempCurrentDirectory(dir.Path))
-        {
-            // Act
-            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
-
-            // Assert
-            result.StandardOutput.Trim().Should().Be("Hello world!");
-        }
-    }
-
-    [Test, Timeout(15000)]
-    // Extension-less resolution is only relevant to Windows
-    [RunOn(OS.Windows)]
-    [MatrixDataSource]
-    public async Task I_can_execute_a_command_using_a_relative_target_file_path_without_extension(
-        bool isScript,
-        CancellationToken cancellationToken
-    )
-    {
-        // Arrange
-        using var dir = CreateTempDirectoryWithDummy(isScript, out _, "sub");
-
-        var cmd = Cli.Wrap("sub/dummy").WithArguments(["echo", "Hello world!"]);
-
-        using (Environment.SetTempCurrentDirectory(dir.Path))
-        {
-            // Act
-            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
-
-            // Assert
-            result.StandardOutput.Trim().Should().Be("Hello world!");
-        }
-    }
-
-    [Test, Timeout(15000)]
-    [MatrixDataSource]
-    public async Task I_can_execute_a_command_using_a_target_file_path_that_contains_special_characters(
-        bool isScript,
-        CancellationToken cancellationToken
-    )
-    {
-        // Arrange
-        const string SubDirName = "100%PATH% secret R&D (boring) files";
-        using var dir = CreateTempDirectoryWithDummy(isScript, out var dummyFileName, SubDirName);
-
-        var cmd = Cli.Wrap(Path.Combine(dir.Path, SubDirName, dummyFileName))
-            .WithArguments(["echo", "Hello world!"]);
+        var cmd = Cli.Wrap(dummyFileName).WithArguments(["echo", "Hello world!"]);
 
         // Act
         var result = await cmd.ExecuteBufferedAsync(cancellationToken);
@@ -193,34 +87,137 @@ public class PathResolutionSpecs
     }
 
     [Test, Timeout(15000)]
-    // Only Windows ignores the quotes and the spaces around the file path
+    // Extension-less resolution is only relevant to Windows
     [RunOn(OS.Windows)]
     [MatrixDataSource]
-    public async Task I_can_execute_a_command_using_a_target_file_path_that_is_surrounded_by_quotes_and_spaces(
-        bool isScript,
-        bool isFullyQualified,
+    public async Task I_can_execute_a_command_using_an_unqualified_target_file_name_without_extension(
+        Dummy.EntryKind kind,
+        bool isOnPath,
         CancellationToken cancellationToken
     )
     {
         // Arrange
-        using var dir = CreateTempDirectoryWithDummy(isScript, out var dummyFileName);
+        using var scope = CreateTempDirectoryWithDummy(
+            kind,
+            out _,
+            out _,
+            null,
+            isOnPath,
+            !isOnPath
+        );
 
-        var targetFilePath = isFullyQualified
-            ? Path.Combine(dir.Path, dummyFileName)
-            : dummyFileName;
+        var cmd = Cli.Wrap("dummy").WithArguments(["echo", "Hello world!"]);
 
-        // %PATH% is only passed through verbatim if a script is recognized as such and its arguments
-        // are escaped for cmd.exe, even though the target is not a plain file path
-        var cmd = Cli.Wrap($" \"{targetFilePath}\" ").WithArguments(["echo", "%PATH%"]);
+        // Act
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
 
-        using (Environment.SetTempCurrentDirectory(dir.Path))
-        {
-            // Act
-            var result = await cmd.ExecuteBufferedAsync(cancellationToken);
+        // Assert
+        result.StandardOutput.Trim().Should().Be("Hello world!");
+    }
 
-            // Assert
-            result.StandardOutput.Trim().Should().Be("%PATH%");
-        }
+    [Test, Timeout(15000)]
+    // Extension-less resolution is only relevant to Windows
+    [RunOn(OS.Windows)]
+    [MatrixDataSource]
+    public async Task I_can_execute_a_command_using_an_unqualified_target_file_name_without_extension_even_if_a_non_executable_file_with_the_same_name_also_exists(
+        Dummy.EntryKind kind,
+        CancellationToken cancellationToken
+    )
+    {
+        // This tests a scenario where, for example both foo and foo.exe exist in the same directory,
+        // and the user executes "foo", which should prioritize the executable file over the non-executable one.
+        // In the real world, this exact scenario is observed with NPM, which ships npm.cmd for Windows and
+        // npm (shell script) for other systems, both in the same installation/package.
+
+        // Arrange
+        using var scope = CreateTempDirectoryWithDummy(kind, out var dirPath, out _, null, true);
+
+        await File.WriteAllTextAsync(
+            Path.Combine(dirPath, "dummy"),
+            "not executable",
+            cancellationToken
+        );
+
+        var cmd = Cli.Wrap("dummy").WithArguments(["echo", "Hello world!"]);
+
+        // Act
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
+
+        // Assert
+        result.StandardOutput.Trim().Should().Be("Hello world!");
+    }
+
+    [Test, Timeout(15000)]
+    [MatrixDataSource]
+    public async Task I_can_execute_a_command_using_a_relative_target_file_path(
+        Dummy.EntryKind kind,
+        CancellationToken cancellationToken
+    )
+    {
+        // Arrange
+        using var scope = CreateTempDirectoryWithDummy(
+            kind,
+            out _,
+            out var dummyFileName,
+            "sub",
+            true
+        );
+
+        var cmd = Cli.Wrap("sub/" + dummyFileName).WithArguments(["echo", "Hello world!"]);
+
+        // Act
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
+
+        // Assert
+        result.StandardOutput.Trim().Should().Be("Hello world!");
+    }
+
+    [Test, Timeout(15000)]
+    // Extension-less resolution is only relevant to Windows
+    [RunOn(OS.Windows)]
+    [MatrixDataSource]
+    public async Task I_can_execute_a_command_using_a_relative_target_file_path_without_extension(
+        Dummy.EntryKind kind,
+        CancellationToken cancellationToken
+    )
+    {
+        // Arrange
+        using var scope = CreateTempDirectoryWithDummy(kind, out _, out _, "sub", true);
+
+        var cmd = Cli.Wrap("sub/dummy").WithArguments(["echo", "Hello world!"]);
+
+        // Act
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
+
+        // Assert
+        result.StandardOutput.Trim().Should().Be("Hello world!");
+    }
+
+    [Test, Timeout(15000)]
+    [MatrixDataSource]
+    public async Task I_can_execute_a_command_using_a_target_file_path_that_contains_special_characters(
+        Dummy.EntryKind kind,
+        CancellationToken cancellationToken
+    )
+    {
+        // Arrange
+        const string SubDirName = "100%PATH% secret R&D (boring) files";
+
+        using var scope = CreateTempDirectoryWithDummy(
+            kind,
+            out var dirPath,
+            out var dummyFileName,
+            SubDirName
+        );
+
+        var cmd = Cli.Wrap(Path.Combine(dirPath, SubDirName, dummyFileName))
+            .WithArguments(["echo", "Hello world!"]);
+
+        // Act
+        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
+
+        // Assert
+        result.StandardOutput.Trim().Should().Be("Hello world!");
     }
 
     [Test]

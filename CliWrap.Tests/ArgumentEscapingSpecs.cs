@@ -12,7 +12,7 @@ public class ArgumentEscapingSpecs
     public async Task I_can_execute_a_command_and_its_arguments_are_passed_through_verbatim(
         // On Windows, scripts go through cmd.exe which requires additional escaping, so
         // we need to test that path separately too.
-        bool isScript,
+        Dummy.EntryKind kind,
         [Matrix(
             // Below variant currently can't be tested against CliFx
             // https://github.com/Tyrrrz/CliFx/issues/202
@@ -36,7 +36,7 @@ public class ArgumentEscapingSpecs
         // Separating by newlines would be more convenient, but scripts can't easily emit them
         const string Separator = "#!%!#";
 
-        var cmd = Cli.Wrap(isScript ? Dummy.Program.ScriptFilePath : Dummy.Program.FilePath)
+        var cmd = Cli.Wrap(Dummy.Program.GetFilePath(kind))
             .WithArguments(a => a.Add("echo").Add(arguments).Add("--separator").Add(Separator));
 
         // Act
