@@ -29,15 +29,14 @@ It provides a convenient model for launching processes, redirecting input and ou
 
 ## Features
 
-- Airtight abstraction over `System.Diagnostics.Process`
-- Fluent configuration interface
+- Asynchronous and cancellation-aware API
+- Immutable state machinery
+- Deadlock-safe design
+- Strict process lifetime control
+- Managed interrupt signals
 - Flexible support for piping
 - Automatic escaping of command-line arguments
-- Fully asynchronous and cancellation-aware API
-- Graceful cancellation using interrupt signals
-- Designed with strict immutability in mind
-- Complete ownership of the underlying process's lifetime
-- Provides safety against typical deadlock scenarios
+- Fluent configuration interface
 - Tested on Windows, Linux, and macOS
 - Targets .NET Standard 2.0+, .NET Core 3.0+, .NET Framework 4.6.2+
 - No external dependencies
@@ -74,6 +73,11 @@ var result = await Cli.Wrap("/path/to/cli")
 
 The code above spawns a child process with the configured command-line arguments and working directory, and then asynchronously waits for it to exit.
 After the task has completed, it resolves to a `CommandResult` object that contains the process exit code and other relevant information.
+
+> [!NOTE]
+> The lifetime of the task returned by `ExecuteAsync(...)` is tied to the lifetime of the underlying process.
+> If the task has transitioned to a completed, canceled, or faulted state, its associated process is guaranteed to have exited.
+> Likewise, if the task is aborted (due to the parent process exiting), the child process also gets terminated.
 
 > [!WARNING]
 > **CliWrap** will throw an exception if the underlying process returns a non-zero exit code, as it usually indicates an error.
