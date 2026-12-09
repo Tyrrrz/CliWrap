@@ -75,7 +75,7 @@ The code above spawns a child process with the configured command-line arguments
 After the task has completed, it resolves to a `CommandResult` object that contains the process exit code and other relevant information.
 
 > [!NOTE]
-> The lifetime of the task returned by `ExecuteAsync(...)` is tied to the lifetime of the underlying process.
+> The lifetime of the task returned by `ExecuteAsync()` is tied to the lifetime of the underlying process.
 > If the task has transitioned to a completed, canceled, or faulted state, its associated process is guaranteed to have exited.
 > Likewise, if the task is aborted (due to the parent process exiting), the child process also gets terminated.
 
