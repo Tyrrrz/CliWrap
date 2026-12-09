@@ -32,6 +32,7 @@ It provides a convenient model for launching processes, redirecting input and ou
 - Airtight abstraction over `System.Diagnostics.Process`
 - Fluent configuration interface
 - Flexible support for piping
+- Automatic escaping of command-line arguments
 - Fully asynchronous and cancellation-aware API
 - Graceful cancellation using interrupt signals
 - Designed with strict immutability in mind
