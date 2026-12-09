@@ -5,7 +5,7 @@ using System.IO;
 using System.Reflection;
 using PowerKit.Extensions;
 
-namespace CliWrap.Native;
+namespace CliWrap.Utils;
 
 internal partial class WindowsSignaler(string filePath) : IDisposable
 {
