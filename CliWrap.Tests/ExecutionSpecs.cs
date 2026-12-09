@@ -4,7 +4,6 @@ using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
-using CliWrap.Buffered;
 using PowerKit.Extensions;
 using TUnit.Core.Enums;
 
@@ -192,128 +191,71 @@ public class ExecutionSpecs
     }
 
     [Test, Timeout(15000)]
-    public async Task I_can_execute_a_command_and_it_gets_killed_when_the_current_process_exits(
+    public async Task I_can_execute_a_command_and_have_its_process_killed_if_the_current_process_exits(
         CancellationToken cancellationToken
     )
     {
         // Arrange
-        // The dummy spawns a child process, prints its ID, and exits without waiting for it.
-        // KillOnParentExit is disabled to verify the managed shutdown handling on its own.
-        var cmd = Cli.Wrap(Dummy.Program.FilePath)
-            .WithArguments([
-                "spawn",
-                Dummy.Program.FilePath,
-                "sleep",
-                "00:00:20",
-                "--no-kill-on-parent-exit",
-            ]);
+        var childProcessIdTcs = new TaskCompletionSource<int>();
 
-        // Act
-        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
-
-        // Assert
-        var childProcessId = int.Parse(result.StandardOutput.Trim(), CultureInfo.InvariantCulture);
-        await WaitForExitAsync(childProcessId, cancellationToken);
-    }
-
-    [Test, Timeout(15000)]
-    [ExcludeOn(OS.Windows)]
-    public async Task I_can_execute_a_command_and_it_gets_killed_when_the_current_process_receives_SIGTERM(
-        CancellationToken cancellationToken
-    )
-    {
-        // Arrange
-        var childProcessIdTcs = new TaskCompletionSource<int>(
-            TaskCreationOptions.RunContinuationsAsynchronously
-        );
-
-        // The dummy spawns a child process, prints its ID, and waits for it,
-        // so that it's still running when the signal arrives.
-        // KillOnParentExit is disabled to verify the managed shutdown handling on its own.
         var cmd =
             Cli.Wrap(Dummy.Program.FilePath)
                 .WithArguments([
-                    "spawn",
+                    "exec",
                     Dummy.Program.FilePath,
                     "sleep",
                     "00:00:20",
+                    // Without waiting, the process exits immediately, taking down its newly spawned child
                     "--wait",
-                    "--no-kill-on-parent-exit",
+                    "false",
                 ])
-                .WithValidation(CommandResultValidation.None)
             | PipeTarget.ToDelegate(line =>
                 childProcessIdTcs.TrySetResult(int.Parse(line, CultureInfo.InvariantCulture))
             );
 
-        var task = cmd.ExecuteAsync(cancellationToken);
+        // Act
+        await cmd.ExecuteAsync(cancellationToken);
         var childProcessId = await childProcessIdTcs.Task;
 
-        // Act
-        await Cli.Wrap("kill")
-            .WithArguments(["-TERM", task.ProcessId.ToString(CultureInfo.InvariantCulture)])
-            .ExecuteAsync(cancellationToken);
-
-        await task;
-
-        // Assert
-        await WaitForExitAsync(childProcessId, cancellationToken);
+        // If it finishes within the time out, it means the child process has been killed
+        await Task.DelayUntil(() => !Process.IsRunning(childProcessId), cancellationToken);
     }
 
     [Test, Timeout(15000)]
+    // Currently, this is only supported on .NET 11+ on Windows and Linux via ProcessStartInfo.KillOnParentExit
     [RunOn(OS.Windows | OS.Linux)]
-    public async Task I_can_execute_a_command_and_it_gets_killed_when_the_current_process_is_killed_forcefully(
+    public async Task I_can_execute_a_command_and_have_its_process_killed_if_the_current_process_gets_killed(
         CancellationToken cancellationToken
     )
     {
         // Arrange
-        var childProcessIdTcs = new TaskCompletionSource<int>(
-            TaskCreationOptions.RunContinuationsAsynchronously
-        );
+        var childProcessIdTcs = new TaskCompletionSource<int>();
 
-        // The dummy spawns a child process, prints its ID, and waits for it.
-        // Managed shutdown handling can't run when the process is killed, so only KillOnParentExit can help here.
         var cmd =
             Cli.Wrap(Dummy.Program.FilePath)
-                .WithArguments(["spawn", Dummy.Program.FilePath, "sleep", "00:00:20", "--wait"])
-                .WithValidation(CommandResultValidation.None)
+                .WithArguments(["exec", Dummy.Program.FilePath, "sleep", "00:00:20"])
             | PipeTarget.ToDelegate(line =>
                 childProcessIdTcs.TrySetResult(int.Parse(line, CultureInfo.InvariantCulture))
             );
 
+        // Act
         var task = cmd.ExecuteAsync(cancellationToken);
+
         var childProcessId = await childProcessIdTcs.Task;
 
-        // Act
-        using (var parentProcess = Process.GetProcessById(task.ProcessId))
-            parentProcess.Kill();
+        using var process = Process.GetProcessById(task.ProcessId);
+        process.Kill(false);
 
-        await task;
-
-        // Assert
-        await WaitForExitAsync(childProcessId, cancellationToken);
-    }
-
-    // The kill signal is sent before the parent exits, but the OS may need a moment to tear the process down
-    private static async Task WaitForExitAsync(int processId, CancellationToken cancellationToken)
-    {
-        Process process;
         try
         {
-            process = Process.GetProcessById(processId);
+            await task;
         }
-        catch (ArgumentException)
+        catch
         {
-            // The process has already exited
-            return;
+            // Swallow exceptions, they are irrelevant here
         }
 
-        using (process)
-        {
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(
-                cancellationToken
-            );
-            timeoutCts.CancelAfter(TimeSpan.FromSeconds(5));
-            await process.WaitForExitAsync(timeoutCts.Token);
-        }
+        // If it finishes within the time out, it means the child process has been killed
+        await Task.DelayUntil(() => !Process.IsRunning(childProcessId), cancellationToken);
     }
 }

@@ -172,22 +172,24 @@ public partial class Command
         using var _ = process;
 
         // Used to trigger forceful cancellation also if an exception is thrown within this method,
-        // for example by the consumer-provided pipes, or if the current process is shutting down.
-        // This ensures that the underlying process never outlives the execution of this method
-        // or the current process, which are both among CliWrap's guarantees.
-        using var forcefulCancellationOrPanicCts = CancellationTokenSource.CreateLinkedTokenSource(
-            forcefulCancellationToken,
-            ShutdownSignal.Token
-        );
+        // for example by the consumer-provided pipes. This ensures that the underlying process
+        // never outlives the execution of this method, which is one of CliWrap's guarantees.
+        using var forcefulCancellationOrShutdownOrPanicCts =
+            CancellationTokenSource.CreateLinkedTokenSource(
+                forcefulCancellationToken,
+                ShutdownSignal.Token
+            );
 
         // Used to trigger cancellation of the stdin pipe also when the process exits. The process may
         // exit without fully consuming all of the stdin data, so we want to avoid waiting for the
         // pipe to finish if there's nothing reading from it anymore.
-        using var forcefulCancellationOrPanicOrExitCts =
-            CancellationTokenSource.CreateLinkedTokenSource(forcefulCancellationOrPanicCts.Token);
+        using var forcefulCancellationOrShutdownOrPanicOrExitCts =
+            CancellationTokenSource.CreateLinkedTokenSource(
+                forcefulCancellationOrShutdownOrPanicCts.Token
+            );
 
-        // Kill the process when forceful termination (via cancellation or panic) is requested
-        await using var _1 = forcefulCancellationOrPanicCts
+        // Kill the process when forceful termination (via cancellation or shutdown or panic) is requested
+        await using var _1 = forcefulCancellationOrShutdownOrPanicCts
             .Token.Register(() => process.TryKill())
             .ToAsyncDisposable();
 
@@ -199,9 +201,18 @@ public partial class Command
         // Start piping streams in the background. In the event that any of the tasks fail,
         // the corresponding standard stream(s) will be closed, so there is no risk of a deadlock.
         // Output and error streams may legally outlive the process, so we don't cancel them on exit.
-        var stdInTask = PipeStandardInputAsync(process, forcefulCancellationOrPanicOrExitCts.Token);
-        var stdOutTask = PipeStandardOutputAsync(process, forcefulCancellationOrPanicCts.Token);
-        var stdErrTask = PipeStandardErrorAsync(process, forcefulCancellationOrPanicCts.Token);
+        var stdInTask = PipeStandardInputAsync(
+            process,
+            forcefulCancellationOrShutdownOrPanicOrExitCts.Token
+        );
+        var stdOutTask = PipeStandardOutputAsync(
+            process,
+            forcefulCancellationOrShutdownOrPanicCts.Token
+        );
+        var stdErrTask = PipeStandardErrorAsync(
+            process,
+            forcefulCancellationOrShutdownOrPanicCts.Token
+        );
 
         // Wait for the process to exit normally or get killed
         var processTask = process.WaitForExitAsync(
@@ -225,7 +236,9 @@ public partial class Command
                 // stdin pipe task since the process can't read any more data from it.
                 if (completedTask == processTask)
                 {
-                    await forcefulCancellationOrPanicOrExitCts.CancelAsync().ConfigureAwait(false);
+                    await forcefulCancellationOrShutdownOrPanicOrExitCts
+                        .CancelAsync()
+                        .ConfigureAwait(false);
                 }
                 // If a piping task failed while the process is still running, proactively terminate the process.
                 // It may continue running for a while even with the corresponding standard stream(s) closed, so
@@ -240,7 +253,9 @@ public partial class Command
                     && !processTask.IsCompleted
                 )
                 {
-                    await forcefulCancellationOrPanicCts.CancelAsync().ConfigureAwait(false);
+                    await forcefulCancellationOrShutdownOrPanicCts
+                        .CancelAsync()
+                        .ConfigureAwait(false);
                 }
             }
 
@@ -252,8 +267,8 @@ public partial class Command
                 .ConfigureAwait(false);
         }
         catch (OperationCanceledException ex)
-            when (ex.CancellationToken == forcefulCancellationOrPanicCts.Token
-                || ex.CancellationToken == forcefulCancellationOrPanicOrExitCts.Token
+            when (ex.CancellationToken == forcefulCancellationOrShutdownOrPanicCts.Token
+                || ex.CancellationToken == forcefulCancellationOrShutdownOrPanicOrExitCts.Token
             )
         {
             // Cancellation was either requested by the consumer or triggered internally. Consumer-initiated
@@ -445,10 +460,19 @@ public partial class Command
         }
 
 #if NET11_0_OR_GREATER
+        // Disable CA1416 because we're handling an exception that is thrown by the property setter
+#pragma warning disable CA1416
         // Make sure the process doesn't outlive the current one, even if it's killed forcefully or crashes.
-        // On other targets and platforms, we rely on the managed shutdown signal instead (see ShutdownSignal).
-        if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsAndroid())
+        // On unsupported platforms, we rely on the managed shutdown signal instead.
+        try
+        {
             processStartInfo.KillOnParentExit = true;
+        }
+        catch (PlatformNotSupportedException)
+        {
+            // Not supported on this platform
+        }
+#pragma warning restore CA1416
 #endif
 
         // Set credentials
