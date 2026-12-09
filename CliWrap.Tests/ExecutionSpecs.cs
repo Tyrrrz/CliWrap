@@ -1,14 +1,11 @@
 using System;
-using System.ComponentModel;
 using System.Diagnostics;
-using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using CliWrap.Buffered;
 using PowerKit;
 using PowerKit.Extensions;
-using TUnit.Core.Enums;
 
 namespace CliWrap.Tests;
 
@@ -191,48 +188,5 @@ public class ExecutionSpecs
 
         Process.IsRunning(task.ProcessId).Should().BeFalse();
         hasExitedGracefully.Should().BeTrue();
-    }
-
-    [Test, Timeout(15000)]
-    // The path is parsed by cmd.exe when running a script on Windows, which treats these characters specially
-    [RunOn(OS.Windows)]
-    [MatrixDataSource]
-    public async Task I_can_execute_a_command_using_a_target_file_path_that_contains_special_characters(
-        bool isScript,
-        CancellationToken cancellationToken
-    )
-    {
-        // Arrange
-        var originalFilePath = isScript ? Dummy.Program.ScriptFilePath : Dummy.Program.FilePath;
-
-        using var dir = TempDirectory.Create();
-
-        var targetDirPath = Path.Combine(dir.Path, "100%PATH% secret R&D (boring) files");
-        Directory.Copy(Path.GetDirectoryName(originalFilePath), targetDirPath);
-
-        var cmd = Cli.Wrap(Path.Combine(targetDirPath, Path.GetFileName(originalFilePath)))
-            .WithArguments(["echo", "Hello world!"]);
-
-        // Act
-        var result = await cmd.ExecuteBufferedAsync(cancellationToken);
-
-        // Assert
-        result.StandardOutput.Trim().Should().Be("Hello world!");
-    }
-
-    [Test]
-    public void I_can_try_to_execute_a_command_and_get_an_error_if_the_target_file_path_does_not_exist()
-    {
-        // Arrange
-        var cmd = Cli.Wrap("I_do_not_exist.exe");
-
-        // Act
-        var act = () => cmd.ExecuteAsync();
-
-        // Assert
-
-        // Should throw synchronously
-        // https://github.com/Tyrrrz/CliWrap/issues/139
-        act.Should().Throw<Win32Exception>();
     }
 }

@@ -10,42 +10,45 @@ internal static class EnvironmentExtensions
 {
     extension(Environment)
     {
-        private static IEnumerable<string> GetPaths()
+        public static IEnumerable<string> GetGlobalSearchDirectoryPaths()
         {
             if (!(Environment.GetEnvironmentVariable("PATH") is { } pathVariable))
-                yield break;
+                return [];
 
-            if (!OperatingSystem.IsWindows())
+            IEnumerable<string> GetGlobalSearchDirectoryPathsOnUnix()
             {
                 foreach (var path in pathVariable.Split(Path.PathSeparator))
                     yield return path;
-
-                yield break;
             }
 
-            // On Windows, PATH entries may be quoted anywhere, and separators inside quotes don't split the entry:
-            // "C:\Program Files;x";C:\foo -> [C:\Program Files;x, C:\foo]
-            var buffer = new StringBuilder();
-            var inQuotes = false;
-
-            foreach (var ch in pathVariable)
+            IEnumerable<string> GetGlobalSearchDirectoryPathsOnWindows()
             {
-                if (ch == '"')
+                var buffer = new StringBuilder();
+                var inQuotes = false;
+
+                foreach (var ch in pathVariable)
                 {
-                    inQuotes = !inQuotes;
+                    if (ch == '"')
+                    {
+                        inQuotes = !inQuotes;
+                    }
+                    else if (ch == Path.PathSeparator && !inQuotes)
+                    {
+                        yield return buffer.ToString();
+                        buffer.Clear();
+                    }
+                    else
+                    {
+                        buffer.Append(ch);
+                    }
                 }
-                else if (ch == Path.PathSeparator && !inQuotes)
-                {
-                    yield return buffer.ToString();
-                    buffer.Clear();
-                }
-                else
-                {
-                    buffer.Append(ch);
-                }
+
+                yield return buffer.ToString();
             }
 
-            yield return buffer.ToString();
+            return OperatingSystem.IsWindows()
+                ? GetGlobalSearchDirectoryPathsOnWindows()
+                : GetGlobalSearchDirectoryPathsOnUnix();
         }
 
         public static IEnumerable<string> GetProbeDirectoryPaths()
@@ -72,7 +75,7 @@ internal static class EnvironmentExtensions
             }
 
             // Directories on the PATH
-            foreach (var path in GetPaths())
+            foreach (var path in GetGlobalSearchDirectoryPaths())
             {
                 if (string.IsNullOrWhiteSpace(path))
                     continue;

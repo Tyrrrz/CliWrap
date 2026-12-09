@@ -14,61 +14,57 @@ namespace CliWrap;
 
 public partial class Command
 {
-    // Appended to a file name without an extension, in this order. It matches what the Run dialog does:
-    // "foo" runs foo.exe before foo.bat, and foo.bat before foo.cmd.
-    private static readonly string[] ExecutableFileExtensions = [".exe", ".bat", ".cmd"];
-
-    // On Windows, System.Diagnostics.Process can't start a script (.cmd/.bat) by a name without its extension,
-    // and scripts need to be started through cmd.exe explicitly, with a full path and with escaped arguments.
-    // So for a bare file name ("npm"), we search the probe directories for "npm.exe", "npm.bat" and "npm.cmd".
-    // Anything with a directory in it ("foo/bar", "C:\foo\bar") is left to Process, except that a script is
-    // still fully qualified, because cmd.exe resolves a relative path against the working directory of the command.
-    // We don't try to mimic every quirk of CreateProcess/ShellExecute beyond that:
-    // https://github.com/Tyrrrz/CliWrap/issues/366
-    // TODO: unsupported paths should throw instead of silently passing through to Process.Start
+    // Unlike ShellExecute, CreateProcess (which Process.Start uses) does not resolve scripts (.cmd/.bat) by their
+    // extension-less file names. This is an issue because programs like NPM provide their CLI on Windows via script
+    // files and not regular executable files (.exe). To support these scenarios, we perform our own path resolution
+    // that takes a subset of PATHEXT into account.
     internal string GetOptimallyQualifiedTargetFilePath()
     {
-        // Full path resolution is only needed on Windows
+        // Full path resolution is only required for Windows
         if (!OperatingSystem.IsWindows())
             return TargetFilePath;
 
-        var targetFilePath = TargetFilePath
-            // System.Diagnostics.Process trims outer spaces in the file path and also up to a single pair of quotes
-            .Trim()
-            .Unquote()
-            // Windows ignores trailing dots and spaces in a file name, so "foo.cmd." runs foo.cmd
-            .TrimEnd('.', ' ');
+        // A fully qualified path needs no extra resolution
+        if (Path.IsPathFullyQualified(TargetFilePath))
+            return TargetFilePath;
 
-        var targetFilePathHasDirectorySegments = !string.Equals(
-            Path.GetFileName(targetFilePath),
-            targetFilePath,
-            StringComparison.Ordinal
-        );
+        // We don't rely on the actual PATHEXT because other extensions (.vbs, .js, etc.) require ShellExecute to actually run
+        var executableExtensions = new[] { ".exe", ".bat", ".cmd" };
 
-        if (targetFilePathHasDirectorySegments)
-        {
-            return WindowsCmd.IsScriptFilePath(targetFilePath)
-                ? Path.GetFullPath(targetFilePath)
-                : TargetFilePath;
-        }
-
-        // A name with an extension is used as is. A name without one may be any of the executable files.
-        // The name itself is tried last in each directory: such a file can't be run, but it still shadows
-        // the executables in the directories that follow, as in the Run dialog.
-        var targetFilePathVariants = string.IsNullOrWhiteSpace(Path.GetExtension(targetFilePath))
-            ? ExecutableFileExtensions.Select(e => targetFilePath + e).Append(targetFilePath)
-            : [targetFilePath];
+        var probeDirectoryPaths =
+            TargetFilePath.Contains(Path.DirectorySeparatorChar)
+            || TargetFilePath.Contains(Path.AltDirectorySeparatorChar)
+                // If the file path contains directory segments (i.e., is a relative path), we only resolve against the current
+                // working directory.
+                ? [Directory.GetCurrentDirectory()]
+                // Otherwise, we resolve against the standard probe directories
+                : Environment.GetProbeDirectoryPaths();
 
         var resolvedFilePath = (
-            from probeDirectoryPath in Environment.GetProbeDirectoryPaths()
-            from targetFilePathVariant in targetFilePathVariants
+            from probeDirectoryPath in probeDirectoryPaths
+            // Check with the provided file path and with each executable extension appended
+            from targetFilePathVariant in executableExtensions.Any(e =>
+                string.Equals(
+                    e,
+                    Path.GetExtension(TargetFilePath),
+                    StringComparison.OrdinalIgnoreCase
+                )
+            )
+                // If the provided file path already has an executable extension, check that extension only
+                ? [TargetFilePath]
+                // Otherwise, append each executable extension to the target file path and try each variant
+                : executableExtensions
+                    .Select(e => TargetFilePath + e)
+                    // Try the extension-less form too, but last (same behavior as Windows).
+                    // NPM provides npm.cmd and npm (extension-less shell script) in one package,
+                    // so it's important we match on npm.cmd first if it exists.
+                    .Append(TargetFilePath)
             select Path.Combine(probeDirectoryPath, targetFilePathVariant)
         ).FirstOrDefault(File.Exists);
 
-        // If nothing is found, the name is passed on as is, so the process fails to start with a clear error.
-        // It must not be fully qualified: CreateProcess may append ".exe" to a qualified path that doesn't exist.
         return !string.IsNullOrWhiteSpace(resolvedFilePath)
-            ? Path.GetFullPath(resolvedFilePath)
+            ? resolvedFilePath
+            // If nothing is found, the name is passed on as is, so the process fails to start with a clear error
             : TargetFilePath;
     }
 

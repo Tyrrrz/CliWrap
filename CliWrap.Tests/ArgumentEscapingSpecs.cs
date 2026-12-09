@@ -21,7 +21,11 @@ public class ArgumentEscapingSpecs
             new[] { "foo\\bar", "C:\\Program Files\\", "trailing\\" },
             new[] { "$HOME", "a && b", "x;y|z" },
             new[] { "%PATH%", "!PATH!", "100%", "caret^" },
-            new[] { "*", "?", "a=b", "x,y" }
+            new[] { "*", "?", "a=b", "x,y" },
+            // Empty and whitespace-only arguments must not vanish or get merged
+            new[] { "", "foo", "" },
+            new[] { "a", " ", "b" },
+            new[] { "a  b", "x\ty" }
         )]
             string[] arguments,
         CancellationToken cancellationToken

@@ -14,8 +14,7 @@ internal static class WindowsCmd
 
     public static bool IsScriptFilePath(string filePath)
     {
-        // Windows ignores trailing dots and spaces in a file name, so "forward.cmd. " still runs forward.cmd
-        var fileExtension = Path.GetExtension(filePath.TrimEnd('.', ' '));
+        var fileExtension = Path.GetExtension(filePath);
 
         return string.Equals(fileExtension, ".bat", StringComparison.OrdinalIgnoreCase)
             || string.Equals(fileExtension, ".cmd", StringComparison.OrdinalIgnoreCase);
@@ -178,8 +177,11 @@ internal static class WindowsCmd
         // even when it has no special characters, so that cmd.exe reads it as a single file
         // path and not, for example, as an @-prefixed command. A Windows file name can't
         // contain a quote, so the quotes can't be broken out of.
+        // Also, cmd.exe resolves a relative script path against the working directory of the command,
+        // which may differ from the current directory of this process that the path was resolved against.
+        // To keep the two consistent, the path is fully qualified here.
         var command = new ArgumentsBuilder()
-            .Add(EscapeArgument(targetFilePath, true), false)
+            .Add(EscapeArgument(Path.GetFullPath(targetFilePath), true), false)
             .Add(SplitCommandLine(arguments).Select(a => EscapeArgument(a)), false)
             .Build();
 
