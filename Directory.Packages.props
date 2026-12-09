@@ -10,7 +10,7 @@
     <PackageVersion Include="CSharpier.MsBuild" Version="1.4.2" />
     <PackageVersion Include="GitHubActionsTestLogger" Version="3.0.6" />
     <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="11.0.0" />
-    <PackageVersion Include="PolyShim" Version="2.17.0" />
+    <PackageVersion Include="PolyShim" Version="2.17.1" />
     <PackageVersion Include="PowerKit" Version="2.5.1" />
     <PackageVersion Include="Snek" Version="2.0.1" />
     <PackageVersion Include="System.Management" Version="11.0.0" />
