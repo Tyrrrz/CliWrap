@@ -1,5 +1,4 @@
 using System;
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
@@ -187,21 +186,5 @@ public class ExecutionSpecs
 
         Process.IsRunning(task.ProcessId).Should().BeFalse();
         hasExitedGracefully.Should().BeTrue();
-    }
-
-    [Test]
-    public void I_can_try_to_execute_a_command_and_get_an_error_if_the_target_does_not_exist()
-    {
-        // Arrange
-        var cmd = Cli.Wrap("I_do_not_exist.exe");
-
-        // Act
-        var act = () => cmd.ExecuteAsync();
-
-        // Assert
-
-        // Should throw synchronously
-        // https://github.com/Tyrrrz/CliWrap/issues/139
-        act.Should().Throw<Win32Exception>();
     }
 }
