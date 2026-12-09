@@ -18,13 +18,14 @@ public partial class Command
     // "foo" runs foo.exe before foo.bat, and foo.bat before foo.cmd.
     private static readonly string[] ExecutableFileExtensions = [".exe", ".bat", ".cmd"];
 
-    // On Windows, we resolve the target's fully qualified path ourselves, instead of leaving it to
-    // System.Diagnostics.Process, because:
-    // - It's possible to execute a script (.cmd/.bat) without specifying its extension, which Process doesn't handle.
-    // - Scripts are executed by explicitly passing them to cmd.exe, which requires a full path because
-    // cmd.exe does not inherit the current process's default probe paths.
-    // - We need to know which file is actually going to run to tell whether it's a script.
-    // If the file can't be found, the path is left as is and the process fails to start.
+    // On Windows, System.Diagnostics.Process can't start a script (.cmd/.bat) by a name without its extension,
+    // and scripts need to be started through cmd.exe explicitly, with a full path and with escaped arguments.
+    // So for a bare file name ("npm"), we search the probe directories for "npm.exe", "npm.bat" and "npm.cmd".
+    // Anything with a directory in it ("foo/bar", "C:\foo\bar") is left to Process, except that a script is
+    // still fully qualified, because cmd.exe resolves a relative path against the working directory of the command.
+    // We don't try to mimic every quirk of CreateProcess/ShellExecute beyond that:
+    // https://github.com/Tyrrrz/CliWrap/issues/366
+    // TODO: unsupported paths should throw instead of silently passing through to Process.Start
     internal string GetOptimallyQualifiedTargetFilePath()
     {
         // Full path resolution is only needed on Windows
@@ -38,38 +39,37 @@ public partial class Command
             // Windows ignores trailing dots and spaces in a file name, so "foo.cmd." runs foo.cmd
             .TrimEnd('.', ' ');
 
-        var targetFileHasExtension = !string.IsNullOrWhiteSpace(Path.GetExtension(targetFilePath));
-
         var targetFilePathHasDirectorySegments = !string.Equals(
             Path.GetFileName(targetFilePath),
             targetFilePath,
             StringComparison.Ordinal
         );
 
-        // If the target file path contains directory segments, it is resolved relative to the current directory only
-        var probeDirectoryPaths = targetFilePathHasDirectorySegments
-            ? [Directory.GetCurrentDirectory()]
-            : Environment.GetProbeDirectoryPaths();
+        if (targetFilePathHasDirectorySegments)
+        {
+            return WindowsCmd.IsScriptFilePath(targetFilePath)
+                ? Path.GetFullPath(targetFilePath)
+                : TargetFilePath;
+        }
 
-        // A name with an extension is used as is, even if it looks incomplete: "foo.bar" doesn't run foo.bar.exe.
-        // A name without an extension may be any of the executable files, which is also how scripts can be
-        // started without their extension. The name itself is tried last in each directory. Such a file can't
-        // be run, but it still shadows the executables in the directories that follow, as in the Run dialog.
-        var targetFilePathVariants = targetFileHasExtension
-            ? [targetFilePath]
-            : ExecutableFileExtensions.Select(e => targetFilePath + e).Append(targetFilePath);
+        // A name with an extension is used as is. A name without one may be any of the executable files.
+        // The name itself is tried last in each directory: such a file can't be run, but it still shadows
+        // the executables in the directories that follow, as in the Run dialog.
+        var targetFilePathVariants = string.IsNullOrWhiteSpace(Path.GetExtension(targetFilePath))
+            ? ExecutableFileExtensions.Select(e => targetFilePath + e).Append(targetFilePath)
+            : [targetFilePath];
 
-        var probeFilePaths =
-            from probeDirectoryPath in probeDirectoryPaths
+        var resolvedFilePath = (
+            from probeDirectoryPath in Environment.GetProbeDirectoryPaths()
             from targetFilePathVariant in targetFilePathVariants
-            select Path.Combine(probeDirectoryPath, targetFilePathVariant);
+            select Path.Combine(probeDirectoryPath, targetFilePathVariant)
+        ).FirstOrDefault(File.Exists);
 
-        var resolvedFilePath = probeFilePaths.FirstOrDefault(File.Exists);
-
-        // If nothing is found, return the normalized path as-is, so the process fails to start with a clear error
-        return Path.GetFullPath(
-            !string.IsNullOrWhiteSpace(resolvedFilePath) ? resolvedFilePath : targetFilePath
-        );
+        // If nothing is found, the name is passed on as is, so the process fails to start with a clear error.
+        // It must not be fully qualified: CreateProcess may append ".exe" to a qualified path that doesn't exist.
+        return !string.IsNullOrWhiteSpace(resolvedFilePath)
+            ? Path.GetFullPath(resolvedFilePath)
+            : TargetFilePath;
     }
 
     private async Task PipeStandardInputAsync(
