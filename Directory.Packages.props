@@ -6,7 +6,7 @@
   <ItemGroup>
     <PackageVersion Include="AwesomeAssertions" Version="9.6.0" />
     <PackageVersion Include="Binternal" Version="1.0.3" />
-    <PackageVersion Include="CliFx" Version="3.0.1" />
+    <PackageVersion Include="CliFx" Version="3.1.0" />
     <PackageVersion Include="CSharpier.MsBuild" Version="1.4.2" />
     <PackageVersion Include="GitHubActionsTestLogger" Version="3.0.6" />
     <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="11.0.0" />

@@ -14,9 +14,7 @@ public class ArgumentEscapingSpecs
         // we need to test that path separately too.
         Dummy.EntryKind kind,
         [Matrix(
-            // Below variant currently can't be tested against CliFx
-            // https://github.com/Tyrrrz/CliFx/issues/202
-            // new[] { "--foo", "bar baz" },
+            new[] { "--foo", "bar baz" },
             new[] { "foo \"bar\" baz", "\"quoted\"" },
             new[] { "foo\\bar", "C:\\Program Files\\", "trailing\\" },
             new[] { "$HOME", "a && b", "x;y|z" },
@@ -37,7 +35,9 @@ public class ArgumentEscapingSpecs
         const string Separator = "#!%!#";
 
         var cmd = Cli.Wrap(Dummy.Program.GetFilePath(kind))
-            .WithArguments(a => a.Add("echo").Add(arguments).Add("--separator").Add(Separator));
+            .WithArguments(a =>
+                a.Add("echo").Add("--separator").Add(Separator).Add("--").Add(arguments)
+            );
 
         // Act
         var result = await cmd.ExecuteBufferedAsync(cancellationToken);

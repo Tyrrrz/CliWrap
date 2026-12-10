@@ -202,12 +202,13 @@ public class ExecutionSpecs
             Cli.Wrap(Dummy.Program.FilePath)
                 .WithArguments([
                     "exec",
-                    Dummy.Program.FilePath,
-                    "sleep",
-                    "00:00:20",
                     // Without waiting, the process exits immediately, taking down its newly spawned child
                     "--wait",
                     "false",
+                    "--",
+                    Dummy.Program.FilePath,
+                    "sleep",
+                    "00:00:20",
                 ])
             | PipeTarget.ToDelegate(line =>
                 childProcessIdTcs.TrySetResult(int.Parse(line, CultureInfo.InvariantCulture))
@@ -233,7 +234,7 @@ public class ExecutionSpecs
 
         var cmd =
             Cli.Wrap(Dummy.Program.FilePath)
-                .WithArguments(["exec", Dummy.Program.FilePath, "sleep", "00:00:20"])
+                .WithArguments(["exec", "--", Dummy.Program.FilePath, "sleep", "00:00:20"])
             | PipeTarget.ToDelegate(line =>
                 childProcessIdTcs.TrySetResult(int.Parse(line, CultureInfo.InvariantCulture))
             );
