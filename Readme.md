@@ -341,7 +341,7 @@ if (result.IsSuccess)
     // ...
 }
 
-// Same thing, but more succint
+// Same thing, but more succinct
 if (result)
 {
     // ...
@@ -353,7 +353,7 @@ if (result.ExitCode == 42)
     // ...
 }
 
-// Same thing, but more succint
+// Same thing, but more succinct
 if (result == 42)
 {
     // ...
