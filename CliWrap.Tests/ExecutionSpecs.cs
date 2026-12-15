@@ -111,6 +111,46 @@ public class ExecutionSpecs
     }
 
     [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_with_custom_process_settings_when_arguments_are_empty(
+        CancellationToken cancellationToken
+    )
+    {
+        // Arrange
+        var cmd = Cli.Wrap(Dummy.Program.FilePath).WithValidation(CommandResultValidation.None);
+
+        // Act
+        var result = await cmd.ExecuteAsync(
+            startInfo => startInfo.Arguments = "exit 13",
+            forcefulCancellationToken: cancellationToken
+        );
+
+        // Assert
+        result.ExitCode.Should().Be(13);
+    }
+
+    [Test, Timeout(15000)]
+    public async Task I_can_execute_a_command_with_custom_process_settings_using_argument_list(
+        CancellationToken cancellationToken
+    )
+    {
+        // Arrange
+        var cmd = Cli.Wrap(Dummy.Program.FilePath).WithValidation(CommandResultValidation.None);
+
+        // Act
+        var result = await cmd.ExecuteAsync(
+            startInfo =>
+            {
+                startInfo.ArgumentList.Add("exit");
+                startInfo.ArgumentList.Add("13");
+            },
+            forcefulCancellationToken: cancellationToken
+        );
+
+        // Assert
+        result.ExitCode.Should().Be(13);
+    }
+
+    [Test, Timeout(15000)]
     public async Task I_can_execute_a_command_and_not_hang_on_large_stdout_and_stderr(
         CancellationToken cancellationToken
     )

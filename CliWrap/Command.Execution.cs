@@ -310,7 +310,7 @@ public partial class Command
                 Command execution failed because the underlying process ({process.FileName}#{process.Id}) returned a non-zero exit code ({process.ExitCode}).
 
                 Command:
-                {TargetFilePath} {Arguments}
+                {this}
 
                 You can suppress this validation by calling `{nameof(WithValidation)}({nameof(
                     CommandResultValidation
@@ -433,7 +433,6 @@ public partial class Command
         var processStartInfo = new ProcessStartInfo
         {
             FileName = targetFilePath,
-            Arguments = Arguments,
             WorkingDirectory = WorkingDirPath,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
@@ -457,6 +456,11 @@ public partial class Command
             // System.Diagnostics.Process calls cmd.exe anyway, but make this explicit
             processStartInfo.FileName = WindowsCmd.FilePath;
             processStartInfo.Arguments = WindowsCmd.FormatArguments(targetFilePath, Arguments);
+        }
+        else
+        {
+            foreach (var arg in Arguments)
+                processStartInfo.ArgumentList.Add(arg);
         }
 
 #if NET11_0_OR_GREATER
@@ -519,7 +523,30 @@ public partial class Command
         }
 
         // Apply user-provided configuration
+#if NETCOREAPP3_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+        if (configureProcessStartInfo is not null)
+        {
+            var hadArgumentsString = !string.IsNullOrEmpty(processStartInfo.Arguments);
+            var hadArgumentList = processStartInfo.ArgumentList.Count > 0;
+
+            configureProcessStartInfo(processStartInfo);
+
+            // Process.Start() forbids having both Arguments and ArgumentList set,
+            // so give precedence to whichever one the user callback populated.
+            // Only needed on targets where ArgumentList is a separate native property;
+            // on netstandard2.0 it is polyfilled over Arguments, so clearing one clears both.
+            var addedArguments =
+                !hadArgumentsString && !string.IsNullOrEmpty(processStartInfo.Arguments);
+            var addedArgumentList = !hadArgumentList && processStartInfo.ArgumentList.Count > 0;
+
+            if (addedArguments && !addedArgumentList)
+                processStartInfo.ArgumentList.Clear();
+            else if (addedArgumentList && !addedArguments)
+                processStartInfo.Arguments = string.Empty;
+        }
+#else
         configureProcessStartInfo?.Invoke(processStartInfo);
+#endif
 
         return ExecuteAsync(
             processStartInfo,
