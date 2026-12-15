@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
-using CliWrap.Builders;
 
 namespace CliWrap.Utils;
 
@@ -18,83 +17,6 @@ internal static class WindowsCmd
 
         return string.Equals(fileExtension, ".bat", StringComparison.OrdinalIgnoreCase)
             || string.Equals(fileExtension, ".cmd", StringComparison.OrdinalIgnoreCase);
-    }
-
-    // Splits a command line into arguments the way the C runtime does (and the way
-    // ArgumentsBuilder.Escape(...) expects them to be read back).
-    // https://learn.microsoft.com/cpp/c-language/parsing-c-command-line-arguments
-    private static IEnumerable<string> SplitCommandLine(string commandLine)
-    {
-        var buffer = new StringBuilder();
-        var inArgument = false;
-        var inQuotes = false;
-
-        for (var i = 0; i < commandLine.Length; i++)
-        {
-            var ch = commandLine[i];
-
-            if (ch == '\\')
-            {
-                var backslashCount = 1;
-                while (i + 1 < commandLine.Length && commandLine[i + 1] == '\\')
-                {
-                    backslashCount++;
-                    i++;
-                }
-
-                inArgument = true;
-
-                if (i + 1 < commandLine.Length && commandLine[i + 1] == '"')
-                {
-                    // 2n backslashes and a quote: n backslashes, and the quote is a delimiter.
-                    // 2n+1 backslashes and a quote: n backslashes and a literal quote.
-                    buffer.Append('\\', backslashCount / 2);
-                    if (backslashCount % 2 == 1)
-                    {
-                        buffer.Append('"');
-                        i++;
-                    }
-                }
-                else
-                {
-                    buffer.Append('\\', backslashCount);
-                }
-            }
-            else if (ch == '"')
-            {
-                inArgument = true;
-
-                // A doubled quote inside a quoted section is a literal quote.
-                if (inQuotes && i + 1 < commandLine.Length && commandLine[i + 1] == '"')
-                {
-                    buffer.Append('"');
-                    i++;
-                }
-                else
-                {
-                    inQuotes = !inQuotes;
-                }
-            }
-            // Only space and tab separate arguments for the C runtime: other whitespace,
-            // like a non-breaking space, stays part of the argument.
-            else if (ch is ' ' or '\t' && !inQuotes)
-            {
-                if (inArgument)
-                {
-                    yield return buffer.ToString();
-                    buffer.Clear();
-                    inArgument = false;
-                }
-            }
-            else
-            {
-                inArgument = true;
-                buffer.Append(ch);
-            }
-        }
-
-        if (inArgument)
-            yield return buffer.ToString();
     }
 
     private static string EscapeArgument(string argument, bool forceQuotes = false)
@@ -170,7 +92,7 @@ internal static class WindowsCmd
         return buffer.ToString();
     }
 
-    public static string FormatArguments(string targetFilePath, string arguments)
+    public static string FormatArguments(string targetFilePath, IEnumerable<string> arguments)
     {
         // The script path goes through the same escaping as the arguments, because cmd.exe
         // expands %VAR% in it too (a directory can be named "100%PATH%"). It's always quoted,
@@ -180,11 +102,12 @@ internal static class WindowsCmd
         // Also, cmd.exe resolves a relative script path against the working directory of the command,
         // which may differ from the current directory of this process that the path was resolved against.
         // To keep the two consistent, the path is fully qualified here.
-        var command = new ArgumentsBuilder()
-            .Add(EscapeArgument(Path.GetFullPath(targetFilePath), true), false)
-            .Add(SplitCommandLine(arguments).Select(a => EscapeArgument(a)), false)
-            .Build();
-
+        var command = string.Join(
+            " ",
+            arguments
+                .Select(arg => EscapeArgument(arg))
+                .Prepend(EscapeArgument(Path.GetFullPath(targetFilePath), true))
+        );
         // The command after /c is wrapped in one more pair of quotes, which may look redundant.
         // When the text after /c starts with a quote, cmd.exe decides whether to keep the quotes
         // as they are or to remove the first and the last quote of the whole line. It only keeps
@@ -196,12 +119,6 @@ internal static class WindowsCmd
         // the last argument. The extra pair makes the stripping always land on itself.
         // This is why ArgumentsBuilder.Escape(...) can't be used here: it would turn these
         // quotes into \", but cmd.exe doesn't treat backslash as an escape character.
-        return new ArgumentsBuilder()
-            .Add("/e:ON")
-            .Add("/v:OFF")
-            .Add("/d")
-            .Add("/c")
-            .Add($"\"{command}\"", false)
-            .Build();
+        return $"/e:ON /v:OFF /d /c \"{command}\"";
     }
 }
