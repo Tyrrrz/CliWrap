@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics.Contracts;
 using System.IO;
+using System.Linq;
 using CliWrap.Builders;
 
 namespace CliWrap;
@@ -12,7 +13,7 @@ namespace CliWrap;
 /// </summary>
 public partial class Command(
     string targetFilePath,
-    string arguments,
+    IReadOnlyList<string> arguments,
     string workingDirPath,
     ResourcePolicy resourcePolicy,
     Credentials credentials,
@@ -29,7 +30,7 @@ public partial class Command(
     public Command(string targetFilePath)
         : this(
             targetFilePath,
-            string.Empty,
+            [],
             Directory.GetCurrentDirectory(),
             ResourcePolicy.Default,
             Credentials.Default,
@@ -44,7 +45,7 @@ public partial class Command(
     public string TargetFilePath { get; } = targetFilePath;
 
     /// <inheritdoc />
-    public string Arguments { get; } = arguments;
+    public IReadOnlyList<string> Arguments { get; } = arguments;
 
     /// <inheritdoc />
     public string WorkingDirPath { get; } = workingDirPath;
@@ -90,39 +91,24 @@ public partial class Command(
         );
 
     /// <summary>
-    /// Creates a copy of this command, setting the arguments to the specified value.
+    /// Creates a copy of this command, setting the arguments to the value
+    /// obtained by parsing the specified command-line string.
     /// </summary>
     /// <remarks>
-    /// Avoid using this overload, as it requires the arguments to be escaped manually.
-    /// Formatting errors may lead to unexpected bugs and security vulnerabilities.
+    /// Avoid using this overload, as it requires the arguments to be quoted and escaped manually.
+    /// Formatting errors may lead to unexpected bugs or argument injection vulnerabilities.
+    /// Prefer passing an enumeration of arguments or using <see cref="ArgumentsBuilder" /> instead.
     /// </remarks>
     [Pure]
     public Command WithArguments(string arguments) =>
-        new(
-            TargetFilePath,
-            arguments,
-            WorkingDirPath,
-            ResourcePolicy,
-            Credentials,
-            EnvironmentVariables,
-            Validation,
-            StandardInputPipe,
-            StandardOutputPipe,
-            StandardErrorPipe
-        );
+        WithArguments(ArgumentsBuilder.Split(arguments));
 
     /// <summary>
-    /// Creates a copy of this command, setting the arguments to the value
-    /// obtained by formatting the specified enumeration.
+    /// Creates a copy of this command, setting the arguments to the specified enumeration.
     /// </summary>
     [Pure]
-    public Command WithArguments(IEnumerable<string> arguments, bool escape) =>
-        WithArguments(args => args.Add(arguments, escape));
-
-    /// <inheritdoc cref="WithArguments(IEnumerable{string}, bool)" />
-    // TODO: (breaking change) remove in favor of optional parameter
-    [Pure]
-    public Command WithArguments(IEnumerable<string> arguments) => WithArguments(arguments, true);
+    public Command WithArguments(IEnumerable<string> arguments) =>
+        WithArguments(argsBuilder => argsBuilder.Add(arguments));
 
     /// <summary>
     /// Creates a copy of this command, setting the arguments to the value
@@ -134,7 +120,19 @@ public partial class Command(
         var builder = new ArgumentsBuilder();
         configure(builder);
 
-        return WithArguments(builder.Build());
+        var argsList = builder.Build();
+        return new(
+            TargetFilePath,
+            argsList,
+            WorkingDirPath,
+            ResourcePolicy,
+            Credentials,
+            EnvironmentVariables,
+            Validation,
+            StandardInputPipe,
+            StandardOutputPipe,
+            StandardErrorPipe
+        );
     }
 
     /// <summary>
@@ -324,5 +322,8 @@ public partial class Command(
 
     /// <inheritdoc />
     [ExcludeFromCodeCoverage]
-    public override string ToString() => $"{TargetFilePath} {Arguments}";
+    public override string ToString() =>
+        Arguments.Count > 0
+            ? $"{TargetFilePath} {ArgumentsBuilder.Serialize(Arguments)}"
+            : TargetFilePath;
 }
