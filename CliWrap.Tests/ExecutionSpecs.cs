@@ -151,6 +151,92 @@ public class ExecutionSpecs
     }
 
     [Test, Timeout(15000)]
+    public async Task I_can_clear_the_arguments_with_a_custom_process_settings_callback(
+        CancellationToken cancellationToken
+    )
+    {
+        // Arrange
+        var cmd = Cli.Wrap(Dummy.Program.FilePath)
+            .WithArguments(["exit", "1"])
+            .WithValidation(CommandResultValidation.None);
+
+        // Act
+        var result = await cmd.ExecuteAsync(
+            startInfo => startInfo.Arguments = string.Empty,
+            forcefulCancellationToken: cancellationToken
+        );
+
+        // Assert
+        result.ExitCode.Should().Be(0);
+    }
+
+    [Test, Timeout(15000)]
+    public async Task I_can_leave_the_arguments_intact_with_a_no_op_custom_process_settings_callback(
+        CancellationToken cancellationToken
+    )
+    {
+        // Arrange
+        var cmd = Cli.Wrap(Dummy.Program.FilePath)
+            .WithArguments(["exit", "13"])
+            .WithValidation(CommandResultValidation.None);
+
+        // Act
+        var result = await cmd.ExecuteAsync(
+            startInfo => startInfo.Arguments = startInfo.Arguments,
+            forcefulCancellationToken: cancellationToken
+        );
+
+        // Assert
+        result.ExitCode.Should().Be(13);
+    }
+
+    [Test, Timeout(15000)]
+    public async Task I_can_clear_the_arguments_with_a_custom_process_settings_callback_using_argument_list(
+        CancellationToken cancellationToken
+    )
+    {
+        // Arrange
+        var cmd = Cli.Wrap(Dummy.Program.FilePath)
+            .WithArguments(["exit", "1"])
+            .WithValidation(CommandResultValidation.None);
+
+        // Act
+        var result = await cmd.ExecuteAsync(
+            startInfo => startInfo.ArgumentList.Clear(),
+            forcefulCancellationToken: cancellationToken
+        );
+
+        // Assert
+        result.ExitCode.Should().Be(0);
+    }
+
+    [Test, Timeout(15000)]
+    public async Task I_cannot_modify_both_arguments_and_argument_list_with_a_custom_process_settings_callback(
+        CancellationToken cancellationToken
+    )
+    {
+        // Arrange
+        var cmd = Cli.Wrap(Dummy.Program.FilePath)
+            .WithArguments(["exit", "1"])
+            .WithValidation(CommandResultValidation.None);
+
+        // Act
+        var act = async () =>
+            await cmd.ExecuteAsync(
+                startInfo =>
+                {
+                    startInfo.Arguments = "exit 13";
+                    startInfo.ArgumentList.Add("exit");
+                    startInfo.ArgumentList.Add("13");
+                },
+                forcefulCancellationToken: cancellationToken
+            );
+
+        // Assert
+        await act.Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    [Test, Timeout(15000)]
     public async Task I_can_execute_a_command_and_not_hang_on_large_stdout_and_stderr(
         CancellationToken cancellationToken
     )

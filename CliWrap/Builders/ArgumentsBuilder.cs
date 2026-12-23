@@ -151,6 +151,12 @@ public partial class ArgumentsBuilder
     }
 
     /// <summary>
+    /// Joins the specified arguments into a command-line string (the inverse of <see cref="Split" />).
+    /// </summary>
+    internal static string Serialize(IEnumerable<string> arguments) =>
+        string.Join(" ", arguments.Select(Escape));
+
+    /// <summary>
     /// Splits a command-line string into individual arguments using C-runtime parsing rules
     /// (the inverse of <see cref="Escape(string)" />).
     /// </summary>

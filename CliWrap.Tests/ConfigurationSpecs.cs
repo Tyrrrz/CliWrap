@@ -5,7 +5,6 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using AwesomeAssertions;
-using CliWrap.Builders;
 
 namespace CliWrap.Tests;
 
@@ -98,13 +97,13 @@ public class ConfigurationSpecs
     )
     {
         // Arrange
-        var raw = string.Join(" ", arguments.Select(ArgumentsBuilder.Escape));
+        var original = Cli.Wrap("foo").WithArguments(arguments);
 
         // Act
-        var cmd = Cli.Wrap("foo").WithArguments(raw);
+        var cmd = Cli.Wrap("foo").WithArguments(original.ToString());
 
         // Assert
-        cmd.Arguments.Should().Equal(arguments);
+        cmd.Arguments.Should().Equal(arguments.Prepend("foo"));
     }
 
     [Test]

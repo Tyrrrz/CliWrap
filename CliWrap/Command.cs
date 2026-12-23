@@ -324,6 +324,6 @@ public partial class Command(
     [ExcludeFromCodeCoverage]
     public override string ToString() =>
         Arguments.Count > 0
-            ? $"{TargetFilePath} {string.Join(" ", Arguments.Select(ArgumentsBuilder.Escape))}"
+            ? $"{TargetFilePath} {ArgumentsBuilder.Serialize(Arguments)}"
             : TargetFilePath;
 }

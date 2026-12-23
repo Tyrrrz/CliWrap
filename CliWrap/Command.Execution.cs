@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using CliWrap.Builders;
 using CliWrap.Exceptions;
 using CliWrap.Utils;
 using CliWrap.Utils.Extensions;
@@ -523,30 +524,84 @@ public partial class Command
         }
 
         // Apply user-provided configuration
-#if NETCOREAPP3_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
         if (configureProcessStartInfo is not null)
         {
-            var hadArgumentsString = !string.IsNullOrEmpty(processStartInfo.Arguments);
-            var hadArgumentList = processStartInfo.ArgumentList.Count > 0;
+            var isCmdScript =
+                OperatingSystem.IsWindows() && WindowsCmd.IsScriptFilePath(targetFilePath);
+
+            var originalArguments = processStartInfo.Arguments;
+
+            if (processStartInfo.Arguments.Length == 0 && processStartInfo.ArgumentList.Count > 0)
+            {
+                processStartInfo.Arguments = ArgumentsBuilder.Serialize(
+                    processStartInfo.ArgumentList
+                );
+            }
+
+            var stringBaseline = processStartInfo.Arguments;
+            var listBaseline = processStartInfo.ArgumentList.ToArray();
 
             configureProcessStartInfo(processStartInfo);
 
-            // Process.Start() forbids having both Arguments and ArgumentList set,
-            // so give precedence to whichever one the user callback populated.
-            // Only needed on targets where ArgumentList is a separate native property;
-            // on netstandard2.0 it is polyfilled over Arguments, so clearing one clears both.
-            var addedArguments =
-                !hadArgumentsString && !string.IsNullOrEmpty(processStartInfo.Arguments);
-            var addedArgumentList = !hadArgumentList && processStartInfo.ArgumentList.Count > 0;
+#if NETCOREAPP3_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
+            // Note: an edit that reproduces the baseline exactly is indistinguishable from no
+            // edit at all, because only the values can be compared (ArgumentList has no setter
+            // and is not virtual, so mutations cannot be observed). The list wins in that case.
+            var argumentsStringChanged = !string.Equals(
+                processStartInfo.Arguments,
+                stringBaseline,
+                StringComparison.Ordinal
+            );
+            var argumentListChanged = !processStartInfo.ArgumentList.SequenceEqual(listBaseline);
 
-            if (addedArguments && !addedArgumentList)
-                processStartInfo.ArgumentList.Clear();
-            else if (addedArgumentList && !addedArguments)
+            if (argumentsStringChanged && argumentListChanged)
+            {
+                throw new InvalidOperationException(
+                    "The process start info callback cannot modify both Arguments and ArgumentList, "
+                        + "because Process.Start() only accepts one of them. Modify only one."
+                );
+            }
+
+            if (argumentsStringChanged)
+            {
+                if (isCmdScript)
+                {
+                    // For cmd.exe scripts the string is the whole command line, not an argv
+                    // string, so it's used verbatim.
+                    processStartInfo.ArgumentList.Clear();
+                }
+                else
+                {
+                    processStartInfo.ArgumentList.Clear();
+                    foreach (var arg in ArgumentsBuilder.Split(processStartInfo.Arguments))
+                        processStartInfo.ArgumentList.Add(arg);
+
+                    processStartInfo.Arguments = string.Empty;
+                }
+            }
+            else if (argumentListChanged)
+            {
+                if (isCmdScript)
+                {
+                    // The list is empty and unused on script targets: the arguments are inside
+                    // the cmd.exe command line, so a list edit cannot be applied without
+                    // regenerating it. Clearing the string here (the old behavior) would delete
+                    // the "/c <script>" part and silently run a bare cmd.exe instead.
+                    throw new InvalidOperationException(
+                        "The process start info callback cannot modify ArgumentList for a .bat/.cmd "
+                            + "target, because the script is invoked through a single cmd.exe "
+                            + "command line that ArgumentList does not represent."
+                    );
+                }
+
                 processStartInfo.Arguments = string.Empty;
-        }
-#else
-        configureProcessStartInfo?.Invoke(processStartInfo);
+            }
+            else
+            {
+                processStartInfo.Arguments = originalArguments;
+            }
 #endif
+        }
 
         return ExecuteAsync(
             processStartInfo,
