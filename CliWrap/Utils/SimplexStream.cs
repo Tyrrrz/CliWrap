@@ -174,11 +174,6 @@ internal partial class SimplexStream
     public override void Write(byte[] buffer, int offset, int count) =>
         WriteAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
 
-    // Flushing is a no-op: the data written to this stream is handed to the reader
-    // synchronously, so there is never anything left to flush. This must not throw,
-    // because `Stream.DisposeAsync()` is polyfilled on .NET Standard 2.0 (and thus on
-    // .NET Framework) in terms of `FlushAsync()`, and a `NotSupportedException` here
-    // breaks every pipe target that disposes the stream, e.g. `PipeTarget.ToDelegate()`.
     [ExcludeFromCodeCoverage]
     public override void Flush() { }
 
