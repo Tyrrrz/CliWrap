@@ -99,15 +99,20 @@ public class ExecutionSpecs
             .WithArguments(["exit", "1"])
             .WithValidation(CommandResultValidation.None);
 
+        var processId = 0;
+
         // Act
-        var result = await cmd.ExecuteAsync(
+        var task = cmd.ExecuteAsync(
             startInfo => startInfo.Arguments = "exit 13",
-            process => process.PriorityBoostEnabled = false,
+            process => processId = process.Id,
             cancellationToken
         );
 
+        var result = await task;
+
         // Assert
         result.ExitCode.Should().Be(13);
+        processId.Should().Be(task.ProcessId);
     }
 
     [Test, Timeout(15000)]
