@@ -15,7 +15,7 @@ public interface ICommandConfiguration
     /// <summary>
     /// Command-line arguments passed to the underlying process.
     /// </summary>
-    string Arguments { get; }
+    IReadOnlyList<string> Arguments { get; }
 
     /// <summary>
     /// Working directory path set for the underlying process.

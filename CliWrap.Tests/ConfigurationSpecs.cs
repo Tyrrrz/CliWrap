@@ -1,6 +1,9 @@
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
+using System.Linq;
 using AwesomeAssertions;
 
 namespace CliWrap.Tests;
@@ -52,8 +55,92 @@ public class ConfigurationSpecs
 
         // Assert
         original.Should().BeEquivalentTo(modified, o => o.Excluding(c => c.Arguments));
-        original.Arguments.Should().NotBe(modified.Arguments);
-        modified.Arguments.Should().Be("--foo bar");
+        original.Arguments.Should().NotEqual(modified.Arguments);
+        modified.Arguments.Should().Equal(["--foo", "bar"]);
+    }
+
+    [Test]
+    [Arguments("", new string[0])]
+    [Arguments("   \t  ", new string[0])]
+    [Arguments("--foo\tbar", new[] { "--foo", "bar" })]
+    [Arguments("\"\"", new[] { "" })]
+    [Arguments("\"foo bar\" baz", new[] { "foo bar", "baz" })]
+    [Arguments("\"foo \"\"bar\"\" baz\"", new[] { "foo \"bar\" baz" })]
+    [Arguments("\\\\\"foo\\\"", new[] { "\\foo\"" })]
+    [Arguments("\\\\\\\"foo\\\"", new[] { "\\\"foo\"" })]
+    [Arguments("\"unterminated quote", new[] { "unterminated quote" })]
+    [Arguments("--foo=\"bar baz\"", new[] { "--foo=bar baz" })]
+    [Arguments("foo\u00A0bar", new[] { "foo\u00A0bar" })]
+    public void I_can_configure_the_command_line_arguments_from_a_raw_string(
+        string rawArguments,
+        string[] expectedArguments
+    )
+    {
+        // Act
+        var cmd = Cli.Wrap("foo").WithArguments(rawArguments);
+        // Assert
+        cmd.Arguments.Should().Equal(expectedArguments);
+    }
+
+    [Test]
+    [MatrixDataSource]
+    public void I_can_round_trip_escaped_arguments_through_a_raw_string(
+        [Matrix(
+            new[] { "--foo", "bar baz" },
+            new[] { "foo \"bar\" baz", "\"quoted\"" },
+            new[] { "foo\\bar", "C:\\Program Files\\", "trailing\\" },
+            new[] { "", "foo", "" },
+            new[] { "a", " ", "b" },
+            new[] { "a  b", "x\ty" }
+        )]
+            string[] arguments
+    )
+    {
+        // Arrange
+        var original = Cli.Wrap("foo").WithArguments(arguments);
+
+        // Act
+        var cmd = Cli.Wrap("foo").WithArguments(original.ToString());
+
+        // Assert
+        cmd.Arguments.Should().Equal(arguments.Prepend("foo"));
+    }
+
+    [Test]
+    public void I_can_configure_the_command_line_arguments_using_a_builder()
+    {
+        // Arrange
+        var germanCulture = CultureInfo.GetCultureInfo("de-DE");
+
+        // Act
+        var cmd = Cli.Wrap("foo")
+            .WithArguments(args =>
+                args.Add("--flag")
+                    .Add(["--pair", "value with spaces"])
+                    .Add(3.14)
+                    .Add([1, 2.5])
+                    .Add(3.14, (IFormatProvider)germanCulture)
+                    .Add(3.14, germanCulture)
+                    .Add([1.5, 2.5], (IFormatProvider)germanCulture)
+                    .Add([3.5, 4.5], germanCulture)
+            );
+
+        // Assert
+        cmd.Arguments.Should()
+            .Equal([
+                "--flag",
+                "--pair",
+                "value with spaces",
+                "3.14",
+                "1",
+                "2.5",
+                "3,14",
+                "3,14",
+                "1,5",
+                "2,5",
+                "3,5",
+                "4,5",
+            ]);
     }
 
     [Test]
