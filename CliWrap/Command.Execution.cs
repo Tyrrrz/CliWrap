@@ -215,14 +215,10 @@ public partial class Command
         );
 
         // Wait for the process to exit normally or get killed
-        var processTask = process.WaitForExitAsync(
-            // We deliberately don't time out here because we don't want to leave a detached running process.
-            // If the user wants to end the execution early, they can already do so by triggering cancellation
-            // and killing the process. All this timeout would help us with is handle a rare edge case where
-            // the kill signal is sent but the process doesn't terminate for some reason. However, we don't
-            // really have anything we can do in that situation anyway.
-            CancellationToken.None
-        );
+        // We deliberately don't time out or support cancellation here because we don't want to leave a detached
+        // running process. If the user wants to end the execution early, they can already do so by triggering
+        // cancellation and killing the process.
+        var processTask = process.WaitUntilExitAsync();
 
         try
         {
