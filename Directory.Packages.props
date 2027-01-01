@@ -13,10 +13,10 @@
     <PackageVersion Include="PolyShim" Version="2.17.1" />
     <PackageVersion Include="PowerKit" Version="2.5.1" />
     <PackageVersion Include="Snek" Version="2.0.1" />
-    <PackageVersion Include="System.Management" Version="11.0.0" />
+    <PackageVersion Include="System.Management" Version="11.0.1" />
     <PackageVersion Include="System.Memory" Version="4.6.3" />
     <PackageVersion Include="System.Reactive" Version="7.0.0" />
     <PackageVersion Include="System.Threading.Tasks.Extensions" Version="4.6.3" />
-    <PackageVersion Include="TUnit" Version="1.90.2" />
+    <PackageVersion Include="TUnit" Version="1.96.0" />
   </ItemGroup>
 </Project>
